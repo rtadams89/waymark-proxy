@@ -170,38 +170,6 @@
                                         <label>Enable HTTP CONNECT tunneling<br><small>Allow CONNECT method only to this route's configured destination. Leave disabled unless you specifically need forward-proxy tunneling.</small></label>
                                     </div>
                                 </div>
-                                <br>
-                                <div class="field">
-                                    <label><b>Exploits Prevention</b></label>
-                                    <div class="ui checkbox">
-                                        <input type="checkbox" id="blockCommonExploits">
-                                        <label>Block Common Exploits<br>
-                                            <small>Detect and block common exploit payloads (SQLi, XSS, path traversal, etc.)</small>
-                                        </label>
-                                    </div>
-                                    <br><br>
-                                    <div class="ui checkbox" >
-                                        <input type="checkbox" id="blockAICrawlers">
-                                        <label>Block AI and Crawlers<br>
-                                            <small>Block known crawlers and large-scale automated agents</small>
-                                        </label>
-                                    </div>
-                                    <br><br>
-                                    <label>Mitigation Action</label >
-                                    <div class="ui fluid selection dropdown">
-                                        <input type="hidden" id="mitigationAction" value="0">
-                                        <i class="dropdown icon"></i>
-                                        <div class="default text">Choose action when exploit / crawler detected</div>
-                                        <div class="menu">
-                                            <div class="item" data-value="0">404 Not Found</div>
-                                            <div class="item" data-value="1">403 Forbidden</div>
-                                            <div class="item" data-value="2">400 Bad Request</div>
-                                            <div class="item" data-value="3">Drop Connection</div>
-                                            <div class="disabled item" data-value="4">Captcha Challenge</div>
-                                        </div>
-                                    </div>
-                                    <small style="opacity:0.7;">Select how the system should respond when malicious or automated traffic is detected.</small>
-                                </div>
 
                                 <div class="ui horizontal divider">
                                     <i class="ui grey hand paper icon"></i>
@@ -407,9 +375,6 @@
         let utmURI = $("#utmURI").val().trim();
         let disableLog = $("#disableLog")[0].checked;
         let disableStatisticCollection = $("#disableStatisticCollection")[0].checked;
-        let blockCommonExploits = $("#blockCommonExploits")[0].checked;
-        let blockAICrawlers = $("#blockAICrawlers")[0].checked;
-        let mitigationAction = $("#mitigationAction").val();
 
         if (rootname.trim() == ""){
             $("#rootname").parent().addClass("error");
@@ -451,9 +416,6 @@
                 utmURI: utmURI,
                 disableLog: disableLog,
                 dStatisticCollection: disableStatisticCollection,
-                blockCommonExploits: blockCommonExploits,
-                blockAICrawlers: blockAICrawlers,
-                mitigationAction: mitigationAction,
                 disableWebSocket: disableWebSocket,
                 websocketTimeout: websocketTimeout,
                 enableTimeoutRefreshOnActivity: enableTimeoutRefreshOnActivity,
@@ -466,9 +428,6 @@
                     $("#proxyDomain").val("");
                     $("#proxyTags").val("");
                     $("#utmURI").val("");
-                    $("#blockCommonExploits").prop("checked", false);
-                    $("#blockAICrawlers").prop("checked", false);
-                    $("#mitigationAction").parent().dropdown("set selected", "0");
                     $("#disableStatisticCollection").prop("checked", false);
                     credentials = [];
                     updateTable();
@@ -740,7 +699,6 @@
             // Bind the accordion again after 300ms
             $("#advanceNewProxyRules").accordion();
             $("#newProxyRuleAccessFilter").parent().dropdown();
-            $("#mitigationAction").parent().dropdown();
             setTimeout(function(){
                 initAdvanceSettingsAccordion();
             }, 300);

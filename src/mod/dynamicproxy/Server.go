@@ -12,7 +12,7 @@ import (
 
 /*
 	Request handling order: special routing rules (e.g. ACME), redirects,
-	host rules (ACL, exploit detection, rate limit, CAPTCHA, authentication,
+	host rules (ACL, rate limit, CAPTCHA, authentication,
 	plugins, virtual directories, proxy), then the default site.
 */
 
@@ -44,18 +44,6 @@ func (h *ProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		// ACL
 		if h.handleAccessRouting(w, r, sep) {
 			return
-		}
-
-		/* Exploit Detection */
-		if sep.detector != nil {
-			if sep.detector.CheckIsAttack(w, r) {
-				statusCode := 403
-				if sep.detector != nil {
-					statusCode = sep.detector.GetResponseStatusCode()
-				}
-				h.Parent.logRequest(r, false, statusCode, "exploit-blocked", domainOnly, "blocked", sep)
-				return
-			}
 		}
 
 		if sep.RequireRateLimit {

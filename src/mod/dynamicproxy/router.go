@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/rtadams89/waymark-proxy/mod/dynamicproxy/dpcore"
-	"github.com/rtadams89/waymark-proxy/mod/dynamicproxy/exploits"
 	"github.com/rtadams89/waymark-proxy/mod/utils"
 )
 
@@ -56,8 +55,6 @@ func (router *Router) PrepareProxyRoute(endpoint *ProxyEndpoint) (*ProxyEndpoint
 		vdir.proxy = proxy
 		vdir.parent = endpoint
 	}
-
-	endpoint.InitializeExploitDetector()
 
 	return endpoint, nil
 }
@@ -139,14 +136,4 @@ func (h *Router) GetProxyEndpointByAlias(alias string) (*ProxyEndpoint, error) {
 		return found, nil
 	}
 	return nil, errors.New("proxy rule with given alias not found")
-}
-
-// InitializeExploitDetector initializes or updates the exploit detector for this proxy endpoint
-func (pe *ProxyEndpoint) InitializeExploitDetector() {
-	if pe.BlockCommonExploits || pe.BlockAICrawlers {
-		exploitRespType := exploits.ExploitsRequestResponseType(pe.MitigationAction)
-		pe.detector = exploits.NewExploitDetector(pe.BlockCommonExploits, pe.BlockAICrawlers, exploitRespType)
-	} else {
-		pe.detector = nil
-	}
 }

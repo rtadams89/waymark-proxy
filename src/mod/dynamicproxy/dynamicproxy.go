@@ -633,7 +633,6 @@ func CopyEndpoint(endpoint *ProxyEndpoint) *ProxyEndpoint {
 	if err != nil {
 		return nil
 	}
-	newProxyEndpoint.InitializeExploitDetector()
 	return &newProxyEndpoint
 }
 

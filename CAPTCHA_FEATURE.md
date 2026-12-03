@@ -67,11 +67,10 @@ CAPTCHA configuration is stored in the proxy endpoint configuration files (`.con
 The CAPTCHA middleware is positioned in the request chain as follows:
 
 1. Access Control (blacklist/whitelist)
-2. Exploit Detection
-3. **Rate Limiting**
-4. **CAPTCHA Gating** ← Inserted here
-5. Authentication (Basic Auth / SSO)
-6. Proxy to upstream
+2. **Rate Limiting**
+3. **CAPTCHA Gating** ← Inserted here
+4. Authentication (Basic Auth / SSO)
+5. Proxy to upstream
 
 This ensures CAPTCHA verification happens after rate limiting but before authentication.
 

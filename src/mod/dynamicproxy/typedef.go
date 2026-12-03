@@ -17,7 +17,6 @@ import (
 	"github.com/rtadams89/waymark-proxy/mod/auth/sso/forward"
 	"github.com/rtadams89/waymark-proxy/mod/dynamicproxy/captcha"
 	"github.com/rtadams89/waymark-proxy/mod/dynamicproxy/dpcore"
-	"github.com/rtadams89/waymark-proxy/mod/dynamicproxy/exploits"
 	"github.com/rtadams89/waymark-proxy/mod/dynamicproxy/loadbalance"
 	"github.com/rtadams89/waymark-proxy/mod/dynamicproxy/permissionpolicy"
 	"github.com/rtadams89/waymark-proxy/mod/dynamicproxy/redirection"
@@ -279,11 +278,6 @@ type ProxyEndpoint struct {
 	DisableLogging             bool   //Disable logging of reverse proxy requests
 	DisableStatisticCollection bool   //Disable statistic collection for this endpoint
 
-	//Exploit Detection
-	BlockCommonExploits bool //Enable blocking of common exploits (SQLi, XSS, etc.)
-	BlockAICrawlers     bool //Enable blocking of AI crawlers and bots
-	MitigationAction    int  //Action to take when exploit/crawler detected (0=404, 1=403, 2=400, 3=Drop, 4=Delay, 5=Captcha)
-
 	// Chunked Transfer Encoding
 	DisableChunkedTransferEncoding bool //Disable chunked transfer encoding for this endpoint
 	ForceHTTP11                    bool //Force use HTTP/1.1 for upstream connection
@@ -297,9 +291,8 @@ type ProxyEndpoint struct {
 	DefaultSiteValue  string //Fallback routing target, optional
 
 	//Internal Logic Elements
-	parent   *Router            `json:"-"` // Parent router
-	detector *exploits.Detector `json:"-"` // Exploit detector instance
-	Tags     []string           // Tags for the proxy endpoint
+	parent *Router  `json:"-"` // Parent router
+	Tags   []string // Tags for the proxy endpoint
 
 	// Active and passive health checks for load balanced upstreams (nil = off)
 	HealthCheck *healthcheck.Config `json:",omitempty"`

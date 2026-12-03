@@ -9,6 +9,11 @@ This file lists Waymark Proxy's changes.
 - **MAJOR** (2.0.0): changes that need action when upgrading.
 - The version lives in `src/version_custom.go` (`PRODUCT_VERSION`). Release tags are `v<version>` (`v1.0.0`); CI refuses a tag that doesn't match the version built into the binary.
 
+## 3.7.0
+
+**Removed**
+- "Block Common Exploits" and "Block AI and Crawlers", with their Mitigation Action, are removed from the rule editor, the new rule form, the API and the proxy. Rules that had them on load as before and no longer block those requests; the saved settings are dropped the next time the rule is saved.
+
 ## 3.6.0
 
 **New**

@@ -440,15 +440,6 @@ func ReverseProxyHandleAddEndpoint(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// Exploit prevention settings
-	blockCommonExploits, _ := utils.PostBool(r, "blockCommonExploits")
-	blockAICrawlers, _ := utils.PostBool(r, "blockAICrawlers")
-	mitigationActionStr, _ := utils.PostPara(r, "mitigationAction")
-	mitigationAction := 0
-	if mitigationActionStr != "" {
-		mitigationAction, _ = strconv.Atoi(mitigationActionStr)
-	}
-
 	// WebSocket options
 	disableWebSocket, _ := utils.PostBool(r, "disableWebSocket")
 	websocketTimeoutStr, _ := utils.PostPara(r, "websocketTimeout")
@@ -561,11 +552,6 @@ func ReverseProxyHandleAddEndpoint(w http.ResponseWriter, r *http.Request) {
 
 			// Logger
 			DisableLogging: disableLog,
-
-			// Security and Exploit Prevention
-			BlockCommonExploits: blockCommonExploits,
-			BlockAICrawlers:     blockAICrawlers,
-			MitigationAction:    mitigationAction,
 
 			// WebSocket Options
 			DisableWebSocket:               disableWebSocket,
@@ -746,15 +732,6 @@ func ReverseProxyHandleEditEndpoint(w http.ResponseWriter, r *http.Request) {
 
 	disableStatisticCollection, _ := utils.PostBool(r, "dStatisticCollection")
 
-	// Exploit Detection
-	blockCommonExploits, _ := utils.PostBool(r, "blockCommonExploits")
-	blockAICrawlers, _ := utils.PostBool(r, "blockAICrawlers")
-	mitigationActionStr, _ := utils.PostPara(r, "mitigationAction")
-	mitigationAction := 0
-	if mitigationActionStr != "" {
-		mitigationAction, _ = strconv.Atoi(mitigationActionStr)
-	}
-
 	//Load the previous basic auth credentials from current proxy rules
 	targetProxyEntry, err := dynamicProxyRouter.LoadProxy(rootNameOrMatchingDomain)
 	if err != nil {
@@ -816,9 +793,6 @@ func ReverseProxyHandleEditEndpoint(w http.ResponseWriter, r *http.Request) {
 	newProxyEndpoint.EnableTimeoutRefreshOnActivity = enableTimeoutRefreshOnActivity
 	newProxyEndpoint.DisableLogging = disableLogging
 	newProxyEndpoint.DisableStatisticCollection = disableStatisticCollection
-	newProxyEndpoint.BlockCommonExploits = blockCommonExploits
-	newProxyEndpoint.BlockAICrawlers = blockAICrawlers
-	newProxyEndpoint.MitigationAction = mitigationAction
 	newProxyEndpoint.Tags = tags
 	// Trust the client address forwarded by trusted proxies (sent by the editor)
 	if _, err := utils.PostPara(r, "trustProxyHeaders"); err == nil {

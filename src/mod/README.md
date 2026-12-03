@@ -9,7 +9,6 @@ This directory contains all the modular components that make up the Waymark reve
 - Manages multiple proxy endpoints with different configurations
 - Supports load balancing, sticky sessions, and destination health monitoring
 - Implements access control, authentication, and custom headers
-- Provides exploit detection and mitigation
 - Handles virtual directories and path rewriting
 - Includes rate limiting and traffic management
 
@@ -188,4 +187,4 @@ Modules may depend on:
 - Other Waymark modules (through interfaces)
 - External libraries (documented in go.mod)
 
-For more detailed information about specific modules, refer to their individual README files or source code documentation.
+For more detailed information about specific modules, refer to their individual README files or source code documentation.
