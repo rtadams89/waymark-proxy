@@ -26,6 +26,7 @@ import (
 	"github.com/rtadams89/waymark-proxy/mod/info/logger"
 	"github.com/rtadams89/waymark-proxy/mod/statistic"
 	"github.com/rtadams89/waymark-proxy/mod/tlscert"
+	"github.com/rtadams89/waymark-proxy/mod/waf"
 )
 
 type ProxyType int
@@ -64,6 +65,7 @@ type RouterOption struct {
 	StatisticCollector *statistic.Collector      //Statistic collector for storing stats on incoming visitors
 	WebDirectory       string                    //The static web server directory containing the templates folder
 	LoadBalancer       *loadbalance.RouteManager //Load balancer that handle load balancing of proxy target
+	WAF                *waf.Engine               `json:"-"` // nil when not set up
 
 	/* Passive health monitoring, called after each proxied request (may be nil) */
 	UpstreamResultObserver func(ruleID string, upstreamAddr string, statusCode int, err error) `json:"-"` // not serializable
@@ -237,6 +239,7 @@ type ProxyEndpoint struct {
 	ListeningPorts       []string                //Alternative listening ports in format "ip:port" or ":port" (e.g., ":8080", "192.168.1.1:8080")
 	ListeningPortsTLS    []string                // Entries of ListeningPorts that serve HTTPS
 	ListenIP             string                  // Answer only on this address of the host (e.g. a floating IP); "" for every address
+	WAF                  *waf.RuleSettings       `json:",omitempty"` // nil: WAF off
 
 	//Inbound TLS/SSL Related
 	BypassGlobalTLS      bool                             //Bypass global TLS setting options if TLS Listener enabled (parent.tlsListener != nil)

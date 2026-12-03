@@ -13,12 +13,6 @@ function htmlEscape(value) {
         .replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 }
 
-// jsArg returns a value as a JavaScript string literal for an inline event
-// handler attribute
-function jsArg(value) {
-    return htmlEscape(JSON.stringify(String(value == undefined ? "" : value)));
-}
-
 // htmlDecodeEntities turns the character references in text the server
 // stored HTML-encoded (e.g. "&#34;") back into characters; the result is
 // plain text, to be escaped again when it is put into HTML

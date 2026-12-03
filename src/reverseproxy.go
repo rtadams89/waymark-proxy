@@ -220,6 +220,7 @@ func ReverseProxyInit() {
 		OAuth2Router:        oauth2Router,
 		ZorxAuthAgentRouter: zorxAuthRouter,
 		LoadBalancer:        loadBalancer,
+		WAF:                 wafEngine,
 		/* Timeouts */
 		ReadHeaderTimeout: int64(readHeaderTimeout),
 		WriteTimeout:      int64(writeTimeout),
@@ -551,6 +552,8 @@ func ReverseProxyHandleAddEndpoint(w http.ResponseWriter, r *http.Request) {
 
 			// Logger
 			DisableLogging: disableLog,
+
+			WAF: newRuleWAFSettings(),
 
 			// WebSocket Options
 			DisableWebSocket:               disableWebSocket,

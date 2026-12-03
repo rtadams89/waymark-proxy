@@ -15,8 +15,10 @@ import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 const tls = require("node:tls");
+const https = require("node:https");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8000";
+const INBOUND_PORT = Number(process.env.INBOUND_PORT || 8443);
 const ADMIN_USER = process.env.ADMIN_USER || "uitest";
 const ADMIN_PASSWORD = process.env.ADMIN_PASSWORD || "ui-test-password-1";
 
@@ -69,6 +71,18 @@ function api(url, data, method = "POST") {
     return ev(([url, data, method]) => new Promise(resolve => {
         $.cjax({ url, method, data, success: d => resolve(d), error: x => resolve({ error: "HTTP " + x.status }) });
     }), [url, data, method]);
+}
+
+// Sends a request to the proxy listener: {status, event}
+function proxyGet(host, path) {
+    return new Promise(resolve => {
+        const req = https.request({ host: "127.0.0.1", port: INBOUND_PORT, path, servername: host, headers: { Host: host, "User-Agent": "Mozilla/5.0 uitest" }, rejectUnauthorized: false }, res => {
+            res.resume();
+            resolve({ status: res.statusCode, event: res.headers["x-waymark-event"] || "" });
+        });
+        req.on("error", e => resolve({ status: 0, error: e.message }));
+        req.end();
+    });
 }
 
 async function main() {
@@ -130,7 +144,7 @@ async function main() {
     });
 
     const TABS = ["status", "httprp", "rules", "redirectset", "setroot", "access", "aclobjects", "trustproxy", "sso",
-        "cert", "acme", "dnscreds", "utm", "stats", "logs", "capture", "globalsettings", "ha", "webserv",
+        "waf", "cert", "acme", "dnscreds", "utm", "stats", "logs", "capture", "globalsettings", "ha", "webserv",
         "logsettings", "syslogs", "utils", "account", "about"];
 
     await test("every page opens without errors and with nothing unsaved", async () => {
@@ -424,6 +438,67 @@ async function main() {
         assert(after.recent.length == 0 && after.counts.version == 0 && after.counts.cipher == 0, "Clear did not clear the list");
         assert(await ev(() => $("#tlsFailuresTable").css("display")) == "none", "the table is still shown after Clear");
         assert(!(await ev(() => wmHasUnsavedChanges("#globalsettings"))), "the panel made the page report unsaved changes");
+    });
+
+    await test("web application firewall: blocks an attack, lists it, adds and removes an exclusion", async () => {
+        const rule = "uitest-waf.example.com";
+        await openTab("waf");
+        await ev(() => { $("#wafEnabledToggle").checkbox("set checked"); $("#wafSettingsForm [name=defaultMode]").val("block").trigger("change"); });
+        await sleep(200);
+        assert(await ev(() => $("#wafSettingsSaveBtn").hasClass("wmUnsaved")), "Save is not highlighted");
+        await ev(() => wafSaveSettings());
+        await sleep(1000);
+        const s = await api("/api/waf/settings", {}, "GET");
+        assert(s.enabled && s.defaultMode == "block", "settings not saved: " + JSON.stringify(s));
+        const add = await api("/api/proxy/add", { type: "host", rootname: rule, tls: false, ep: "127.0.0.1:9", tags: "" });
+        assert(!add || add.error == undefined, "could not create the test rule: " + JSON.stringify(add));
+        const rs = await api("/api/waf/rule?ep=" + rule, {}, "GET");
+        assert(rs.mode == "block", "a new rule did not get the default mode: " + JSON.stringify(rs));
+        const res = await proxyGet(rule, "/search?q=" + encodeURIComponent(`1' OR '1'='1' -- <img src=x onerror="window.__wmXss=1">`));
+        assert(res.status == 403 && res.event, "the attack was not blocked: " + JSON.stringify(res));
+        await openTab("waf");
+        await ev(r => wafShowEvents({ rule: r }), rule);
+        await sleep(1500);
+        assert(await ev(() => $("#wafEvents tr.wafEventRow").length) >= 1, "the event is not listed");
+        await ev(id => wafOpenEvent(id), res.event);
+        await sleep(1000);
+        assert(await ev(() => $("#wafEventDialog").is(":visible")), "the event did not open");
+        assert(!(await ev(() => window.__wmXss)), "the request ran as HTML");
+        await ev(() => wafShowExclude(0));
+        await sleep(300);
+        const narrowest = await ev(() => $("#wafEventBody .wafExcludeRow").first().find("input[type=radio]:checked").first().val());
+        const hasTarget = await ev(() => !!$("#wafEventBody .wafExcludeRow").first().find("input[value=target]").length);
+        assert(narrowest == (hasTarget ? "target" : "path"), "the narrowest scope is not selected: " + narrowest);
+        await ev(() => wafAddExclusion(0));
+        await sleep(1000);
+        const after = await api("/api/waf/rule?ep=" + rule, {}, "GET");
+        assert(after.exclusions.length == 1 && after.exclusions[0].path == "/search", "exclusion not saved: " + JSON.stringify(after.exclusions));
+        await ev(() => wafCloseEvent());
+        await sleep(800);
+        assert(await ev(() => $("#wafExclusions tr").length) == 1 && /\/search/.test(await ev(() => $("#wafExclusions").text())), "the exclusion is not listed");
+        // The rule editor's Firewall tab shows the rule's settings
+        await openTab("httprp");
+        await page.waitForFunction(r => $(`tr[eptuuid='${r}']`).length > 0, rule, { timeout: 10000 });
+        await ev(r => editEndpoint(r.hexEncode()), rule);
+        await sleep(2000);
+        const wf = page.frames().find(f => f.url().includes("snippet/waf.html"));
+        assert(wf, "the Firewall tab did not load");
+        assert(await wf.evaluate(() => $("input[name=mode]:checked").val()) == "block", "the Firewall tab does not show Block");
+        assert(await wf.evaluate(() => $("#wfExclusions tr").length) == 1, "the Firewall tab does not list the exclusion");
+        assert(!(await ev(() => wmHasUnsavedChanges())), "the editor reports changes right after opening");
+        await wf.evaluate(id => { window.wmConfirm = (m, cb) => cb(true); removeExclusion(id); }, after.exclusions[0].id);
+        await sleep(1000);
+        assert(((await api("/api/waf/rule?ep=" + rule, {}, "GET")).exclusions || []).length == 0, "the exclusion was not removed");
+        await ev(() => closeHttpRuleEditor());
+        await sleep(500);
+        // Dashboard panel
+        await openTab("status");
+        await sleep(1500);
+        assert(Number(await ev(() => $("#wafPanelBlocked").text())) >= 1, "the status panel does not count the blocked request");
+        await api("/api/proxy/del", { ep: rule });
+        await api("/api/waf/events/clear", {});
+        const off = await api("/api/waf/settings", { enabled: false, defaultMode: "detect" });
+        assert(!off || off.error == undefined, "could not turn the firewall off: " + JSON.stringify(off));
     });
 
     await test("admin console sends its security headers", async () => {

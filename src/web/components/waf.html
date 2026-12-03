@@ -1,0 +1,496 @@
+<style>
+    #waf .wafMono{ font-family: monospace; word-break: break-all; }
+    #waf .wafHint{ opacity: 0.7; font-size: 0.9em; }
+    #waf .wafFilters{ display: flex; flex-wrap: wrap; gap: 0.5em; align-items: flex-end; }
+    #waf .wafFilters .field{ flex: 1 1 9em; min-width: 8em; }
+    #waf .wafFilters .field label{ display: block; font-size: 0.85em; font-weight: bold; margin-bottom: 0.2em; }
+    #waf #wafEventsTable tr.wafEventRow{ cursor: pointer; }
+    #waf .wafRequest{ max-width: 28em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    #waf .wafFilterChip{ margin: 0.2em 0.3em 0.2em 0; }
+    #wafEventDialog{ position: fixed; inset: 0; z-index: 1900; background: rgba(0,0,0,0.45); display: none; overflow-y: auto; }
+    #wafEventDialog .wafDialogBox{
+        margin: 4vh auto; width: min(900px, 94vw); padding: 1.4em; border-radius: 0.6em;
+        background: var(--theme_bg_primary, #fff); color: var(--text_color, #222);
+        box-shadow: 0 8px 24px rgba(0,0,0,0.3);
+    }
+    #wafEventDialog .wafDetailGrid{ display: grid; grid-template-columns: max-content 1fr; gap: 0.3em 1em; margin-bottom: 1em; }
+    #wafEventDialog .wafDetailGrid > div:nth-child(odd){ opacity: 0.7; }
+    #wafEventDialog .wafExcludeForm{ padding: 1em; border-radius: 0.4em; border: 1px solid rgba(128,128,128,0.35); margin-top: 0.6em; }
+    #wafEventDialog .wafValue{ font-family: monospace; word-break: break-all; opacity: 0.85; }
+</style>
+<div class="standardContainer">
+    <div class="ui basic segment">
+        <h2>Web Application Firewall</h2>
+        <p>Inspects requests to proxy rules with the <a href="https://coreruleset.org" target="_blank" rel="noopener">OWASP Core Rule Set</a> (<span id="wafCrsVersion">-</span>) and logs or blocks attacks such as SQL injection, cross-site scripting and path traversal. Each rule has its own mode (rule editor &gt; Firewall). Events are kept on each node: this page shows those of <span class="wafMono" id="wafNodeName"></span>.</p>
+    </div>
+
+    <div class="ui divider"></div>
+    <div class="ui basic segment">
+        <h3>Settings</h3>
+        <div class="ui form" id="wafSettingsForm">
+            <div class="field">
+                <div class="ui toggle checkbox" id="wafEnabledToggle">
+                    <input type="checkbox" name="enabled">
+                    <label><b>Turn on the web application firewall</b><br><span class="wafHint">When off, no request is inspected, whatever the rules' modes</span></label>
+                </div>
+            </div>
+            <div class="field" style="max-width: 32em;">
+                <label>Mode of new proxy rules and the default site</label>
+                <select name="defaultMode">
+                    <option value="">Off</option>
+                    <option value="detect">Detect (log attacks)</option>
+                    <option value="block">Block (log attacks and answer 403)</option>
+                </select>
+            </div>
+            <button class="ui basic button" id="wafSettingsSaveBtn" onclick="wafSaveSettings(); return false;"><i class="green save icon"></i> Save</button>
+        </div>
+    </div>
+
+    <div class="ui divider"></div>
+    <div class="ui basic segment">
+        <h3>Events</h3>
+        <p class="wafHint">Requests whose anomaly score reached their rule's threshold. Click an event for the matched CRS rules and to exclude a false positive. Values of passwords, tokens and cookies are masked; request bodies are not kept.</p>
+        <div class="ui form wafFilters" id="wafFilterForm">
+            <div class="field">
+                <label>Action</label>
+                <select name="action">
+                    <option value="">All</option>
+                    <option value="blocked">Blocked</option>
+                    <option value="detected">Detected</option>
+                </select>
+            </div>
+            <div class="field">
+                <label>Time</label>
+                <select name="hours">
+                    <option value="0">All kept</option>
+                    <option value="1">Last hour</option>
+                    <option value="24">Last 24 hours</option>
+                    <option value="168">Last 7 days</option>
+                </select>
+            </div>
+            <div class="field"><label>Proxy rule</label><input type="text" name="rule" placeholder="any"></div>
+            <div class="field"><label>Host</label><input type="text" name="host" placeholder="any"></div>
+            <div class="field"><label>Client</label><input type="text" name="client" placeholder="any"></div>
+            <div class="field"><label>CRS rule ID</label><input type="number" name="ruleId" placeholder="any"></div>
+            <div class="field"><label>Text</label><input type="text" name="text" placeholder="URI, user agent, message"></div>
+            <div>
+                <button class="ui basic button" onclick="wafLoadEvents(0); return false;"><i class="search icon"></i> Search</button>
+                <button class="ui basic button" onclick="wafClearFilters(); return false;">Clear</button>
+            </div>
+        </div>
+        <table class="ui very basic compact unstackable selectable table" id="wafEventsTable">
+            <thead>
+                <tr><th>Time</th><th>Action</th><th>Request</th><th>Client</th><th>CRS rules</th><th>Score</th></tr>
+            </thead>
+            <tbody id="wafEvents"></tbody>
+        </table>
+        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:0.5em;">
+            <div>
+                <button class="ui basic button" onclick="wafLoadEvents(wafPage.offset); return false;"><i class="green refresh icon"></i> Refresh</button>
+                <button class="ui basic red button" onclick="wafClearEvents(); return false;"><i class="trash alternate icon"></i> Delete events</button>
+            </div>
+            <div>
+                <span class="wafHint" id="wafPageInfo"></span>
+                <button class="ui basic icon button" id="wafPrevBtn" onclick="wafLoadEvents(Math.max(0, wafPage.offset - wafPage.limit)); return false;"><i class="left chevron icon"></i></button>
+                <button class="ui basic icon button" id="wafNextBtn" onclick="wafLoadEvents(wafPage.offset + wafPage.limit); return false;"><i class="right chevron icon"></i></button>
+            </div>
+        </div>
+    </div>
+
+    <div class="ui divider"></div>
+    <div class="ui basic segment">
+        <h3>Proxy Rules</h3>
+        <p class="wafHint">A mode chosen here is saved at once. Paranoia level, threshold and application exclusions are in the rule editor &gt; Firewall.</p>
+        <table class="ui very basic compact unstackable table">
+            <thead><tr><th>Proxy rule</th><th>Mode</th><th>Paranoia</th><th>Threshold</th><th>Applications</th><th>Exclusions</th></tr></thead>
+            <tbody id="wafRules"></tbody>
+        </table>
+    </div>
+
+    <div class="ui divider"></div>
+    <div class="ui basic segment">
+        <h3>Exclusions</h3>
+        <p class="wafHint">CRS rules turned off for a proxy rule or for all of them, everywhere or only for a path or a parameter. Add one with Exclude on an event.</p>
+        <table class="ui very basic compact unstackable table">
+            <thead><tr><th>Proxy rule</th><th>CRS rule</th><th>Applies to</th><th>Note</th><th>Added</th><th></th></tr></thead>
+            <tbody id="wafExclusions"></tbody>
+        </table>
+    </div>
+    <br><br>
+</div>
+
+<div id="wafEventDialog" role="dialog" aria-modal="true" aria-labelledby="wafEventTitle">
+    <div class="wafDialogBox">
+        <button class="ui basic icon circular right floated button" onclick="wafCloseEvent();" title="Close"><i class="times icon"></i></button>
+        <h3 id="wafEventTitle">Event</h3>
+        <div id="wafEventBody"></div>
+    </div>
+</div>
+
+<script>
+(function(){
+    let wafSettings = {};
+    let wafFilter = {};
+    let wafCurrentEvent = null;
+    window.wafPage = {offset: 0, limit: 50, total: 0};
+    let settingsArea = wmTrackChanges("#wafSettingsForm", {saveButton: "#wafSettingsSaveBtn"});
+
+    function fmtTime(ms){
+        return new Date(ms).toLocaleString();
+    }
+
+    function actionLabel(action){
+        return action == "blocked"
+            ? `<span class="ui mini red basic label">Blocked</span>`
+            : `<span class="ui mini orange basic label">Detected</span>`;
+    }
+
+    function modeName(m){
+        return m == "block" ? "Block" : (m == "detect" ? "Detect" : "Off");
+    }
+
+    function exclusionScope(x){
+        let parts = [];
+        if (x.target) parts.push(`<span class="wafMono">${htmlEscape(x.target)}</span>`);
+        parts.push(x.path ? `under <span class="wafMono">${htmlEscape(x.path)}</span>` : "every path");
+        return parts.join(" ");
+    }
+
+    function loadSettings(){
+        $.get("/api/waf/settings", function(s){
+            if (s.error != undefined){
+                $("#wafCrsVersion").text("not running");
+                msgbox(s.error, false, 6000);
+                return;
+            }
+            wafSettings = s;
+            $("#wafCrsVersion").text("CRS " + s.crsVersion);
+            $("#wafNodeName").text(s.node);
+            $("#wafEnabledToggle").checkbox(s.enabled ? "set checked" : "set unchecked");
+            $("#wafSettingsForm [name=defaultMode]").val(s.defaultMode || "");
+            settingsArea.reset();
+            loadRules();
+        });
+    }
+
+    window.wafSaveSettings = function(){
+        $("#wafSettingsSaveBtn").addClass("loading disabled");
+        $.cjax({
+            url: "/api/waf/settings",
+            method: "POST",
+            data: {
+                enabled: $("#wafEnabledToggle input")[0].checked,
+                defaultMode: $("#wafSettingsForm [name=defaultMode]").val()
+            },
+            success: function(data){
+                $("#wafSettingsSaveBtn").removeClass("loading disabled");
+                if (data.error != undefined){
+                    msgbox(data.error, false, 6000);
+                    return;
+                }
+                msgbox("Firewall settings saved");
+                loadSettings();
+            },
+            error: function(){
+                $("#wafSettingsSaveBtn").removeClass("loading disabled");
+                msgbox("Failed to save firewall settings", false);
+            }
+        });
+    };
+
+    /* Events */
+
+    function readFilters(){
+        let f = {};
+        $("#wafFilterForm").find("input, select").each(function(){
+            let v = String($(this).val() || "").trim();
+            if (v != "" && v != "0") f[this.name] = v;
+        });
+        return f;
+    }
+
+    function writeFilters(f){
+        $("#wafFilterForm").find("input, select").each(function(){
+            $(this).val(f[this.name] != undefined ? f[this.name] : ($(this).is("select") ? $(this).find("option").first().val() : ""));
+        });
+    }
+
+    window.wafClearFilters = function(){
+        writeFilters({});
+        wafLoadEvents(0);
+    };
+
+    window.wafLoadEvents = function(offset){
+        wafFilter = readFilters();
+        let q = Object.assign({}, wafFilter, {offset: offset || 0, limit: wafPage.limit});
+        $.get("/api/waf/events?" + $.param(q), function(data){
+            let body = $("#wafEvents").empty();
+            if (data.error != undefined){
+                body.append(`<tr><td colspan="6">${htmlEscape(data.error)}</td></tr>`);
+                return;
+            }
+            wafPage.offset = offset || 0;
+            wafPage.total = data.total;
+            if (data.events.length == 0){
+                body.append(`<tr><td colspan="6"><i class="green check circle icon"></i>No events</td></tr>`);
+            }
+            data.events.forEach(function(ev){
+                let first = ev.matches && ev.matches.length ? ev.matches[0] : null;
+                let rules = first ? `${first.ruleId} <span class="wafHint">${htmlEscape(first.message)}</span>` : "";
+                let more = new Set((ev.matches || []).map(m => m.ruleId)).size - 1;
+                if (more > 0) rules += ` <span class="wafHint">(+${more})</span>`;
+                body.append(`<tr class="wafEventRow" onclick="wafOpenEvent(${jsArg(ev.id)});">
+                    <td style="white-space:nowrap;">${htmlEscape(fmtTime(ev.time))}</td>
+                    <td>${actionLabel(ev.action)}</td>
+                    <td><div class="wafRequest" title="${htmlEscape(ev.method + " " + ev.host + ev.uri)}">${htmlEscape(ev.method)} <b>${htmlEscape(ev.host)}</b><span class="wafMono">${htmlEscape(ev.uri)}</span></div></td>
+                    <td class="wafMono" style="white-space:nowrap; word-break:normal;">${htmlEscape(ev.client)}</td>
+                    <td>${rules}</td>
+                    <td>${ev.score}/${ev.threshold}</td>
+                </tr>`);
+            });
+            let from = data.total == 0 ? 0 : wafPage.offset + 1;
+            let to = Math.min(wafPage.offset + wafPage.limit, data.total);
+            $("#wafPageInfo").text(`${from}–${to} of ${data.total}`);
+            $("#wafPrevBtn").toggleClass("disabled", wafPage.offset == 0);
+            $("#wafNextBtn").toggleClass("disabled", to >= data.total);
+        });
+    };
+
+    window.wafClearEvents = function(){
+        wmConfirm("Delete all firewall events of this node?", function(ok){
+            if (!ok) return;
+            $.cjax({
+                url: "/api/waf/events/clear",
+                method: "POST",
+                success: function(data){
+                    if (data.error != undefined){
+                        msgbox(data.error, false, 6000);
+                        return;
+                    }
+                    msgbox("Events deleted");
+                    wafLoadEvents(0);
+                }
+            });
+        }, {danger: true, okText: "Delete"});
+    };
+
+    // Opens this page with the events filter set, e.g. {ruleId: "942100"}
+    window.wafShowEvents = function(filter){
+        wafPage.offset = 0;
+        openTabById("waf");
+        writeFilters(filter || {});
+        wafLoadEvents(0);
+        setTimeout(function(){
+            let el = document.getElementById("wafEventsTable");
+            if (el) el.scrollIntoView({behavior: "smooth", block: "start"});
+        }, 300);
+    };
+
+    /* Event details and exclusions */
+
+    window.wafOpenEvent = function(id){
+        $.get("/api/waf/event?id=" + encodeURIComponent(id), function(ev){
+            if (ev.error != undefined){
+                msgbox(ev.error, false, 6000);
+                return;
+            }
+            wafCurrentEvent = ev;
+            $("#wafEventTitle").html(`${actionLabel(ev.action)} Event <span class="wafMono">${htmlEscape(ev.id)}</span>`);
+            let rows = [
+                ["Time", htmlEscape(fmtTime(ev.time))],
+                ["Proxy rule", ev.rule ? htmlEscape(ev.rule) : "Default site"],
+                ["Request", `${htmlEscape(ev.method)} <span class="wafMono">${htmlEscape(ev.host + ev.uri)}</span>`],
+                ["Client", `<span class="wafMono">${htmlEscape(ev.client)}</span>`],
+                ["User agent", htmlEscape(ev.userAgent)],
+                ["Score", `${ev.score} (threshold ${ev.threshold}, paranoia level ${ev.paranoia})`],
+                ["Node", htmlEscape(ev.node)]
+            ];
+            let html = `<div class="wafDetailGrid">${rows.map(r => `<div>${r[0]}</div><div>${r[1]}</div>`).join("")}</div>`;
+            html += `<table class="ui very basic compact unstackable table"><thead><tr><th>CRS rule</th><th>Matched</th><th></th></tr></thead><tbody>`;
+            (ev.matches || []).forEach(function(m, i){
+                html += `<tr>
+                    <td><b>${m.ruleId}</b> <span class="wafHint">${htmlEscape(m.severity)}</span><br>${htmlEscape(m.message)}</td>
+                    <td>${m.target ? `<span class="wafMono">${htmlEscape(m.target)}</span>` : ""}${m.value ? `<div class="wafValue">${htmlEscape(m.value)}</div>` : ""}</td>
+                    <td class="right aligned"><button class="ui basic mini button" onclick="wafShowExclude(${i});">Exclude</button></td>
+                </tr>
+                <tr class="wafExcludeRow" data-match="${i}" style="display:none;"><td colspan="3"></td></tr>`;
+            });
+            html += `</tbody></table>`;
+            $("#wafEventBody").html(html);
+            $("#wafEventDialog").show();
+            $(document).off("keydown.wafEvent").on("keydown.wafEvent", function(e){ if (e.key == "Escape") wafCloseEvent(); });
+        });
+    };
+
+    window.wafCloseEvent = function(){
+        $("#wafEventDialog").hide();
+        $(document).off("keydown.wafEvent");
+    };
+    $("#wafEventDialog").on("click", function(e){ if (e.target === this) wafCloseEvent(); });
+
+    // Exclusion form for a match; the narrowest scope is selected
+    window.wafShowExclude = function(i){
+        let ev = wafCurrentEvent, m = ev.matches[i];
+        let row = $(`#wafEventBody .wafExcludeRow[data-match="${i}"]`);
+        if (row.is(":visible")){
+            row.hide();
+            return;
+        }
+        let scopes = [];
+        if (m.target){
+            scopes.push({v: "target", label: `Only for <span class="wafMono">${htmlEscape(m.target)}</span> under the path`});
+        }
+        scopes.push({v: "path", label: "Only under the path"});
+        scopes.push({v: "all", label: "Everywhere"});
+        let form = `<div class="ui form wafExcludeForm">
+            <p>Turn off CRS rule <b>${m.ruleId}</b> (${htmlEscape(m.message)})</p>
+            <div class="grouped fields">
+                ${scopes.map((s, k) => `<div class="field"><div class="ui radio checkbox"><input type="radio" name="wafScope${i}" value="${s.v}" ${k == 0 ? "checked" : ""}><label>${s.label}</label></div></div>`).join("")}
+            </div>
+            <div class="field"><label>Path</label><input type="text" class="wafExPath" value="${htmlEscape(ev.path || "/")}"><div class="wafHint" style="margin-top:0.3em;">The path and everything below it</div></div>
+            <div class="grouped fields">
+                <label>For</label>
+                ${ev.rule ? `<div class="field"><div class="ui radio checkbox"><input type="radio" name="wafWhere${i}" value="rule" checked><label>Proxy rule <span class="wafMono">${htmlEscape(ev.rule)}</span></label></div></div>` : ""}
+                <div class="field"><div class="ui radio checkbox"><input type="radio" name="wafWhere${i}" value="global" ${ev.rule ? "" : "checked"}><label>All proxy rules and the default site</label></div></div>
+            </div>
+            <div class="field"><label>Note</label><input type="text" class="wafExNote" maxlength="200" placeholder="optional"></div>
+            <button class="ui basic green button" onclick="wafAddExclusion(${i}); return false;"><i class="add icon"></i> Add exclusion</button>
+            <button class="ui basic button" onclick="wafShowExclude(${i}); return false;">Cancel</button>
+        </div>`;
+        row.find("td").html(form);
+        row.find(".ui.checkbox").checkbox();
+        let pathField = row.find(".wafExPath").closest(".field");
+        row.find(`input[name=wafScope${i}]`).on("change", function(){ pathField.toggle(this.value != "all"); });
+        row.show();
+    };
+
+    window.wafAddExclusion = function(i){
+        let ev = wafCurrentEvent, m = ev.matches[i];
+        let row = $(`#wafEventBody .wafExcludeRow[data-match="${i}"]`);
+        let scope = row.find(`input[name=wafScope${i}]:checked`).val();
+        let where = row.find(`input[name=wafWhere${i}]:checked`).val();
+        $.cjax({
+            url: "/api/waf/exclusions/add",
+            method: "POST",
+            data: {
+                scope: where,
+                ep: ev.rule,
+                ruleId: m.ruleId,
+                path: scope == "all" ? "" : row.find(".wafExPath").val().trim(),
+                target: scope == "target" ? m.target : "",
+                note: row.find(".wafExNote").val().trim()
+            },
+            success: function(data){
+                if (data.error != undefined){
+                    msgbox(data.error, false, 6000);
+                    return;
+                }
+                msgbox("Exclusion added");
+                row.find("td").html(`<i class="green check icon"></i> Exclusion added. New requests are inspected without it.`);
+                loadRules();
+            }
+        });
+    };
+
+    /* Proxy rules and exclusions */
+
+    function loadRules(){
+        $.get("/api/waf/rules", function(rules){
+            let body = $("#wafRules").empty();
+            let exBody = $("#wafExclusions").empty();
+            if (rules.error != undefined){
+                body.append(`<tr><td colspan="6">${htmlEscape(rules.error)}</td></tr>`);
+                return;
+            }
+            let exclusions = (wafSettings.exclusions || []).map(x => ({rule: "", x: x}));
+            rules.forEach(function(r){
+                let s = r.settings;
+                (s.exclusions || []).forEach(x => exclusions.push({rule: r.rule, x: x}));
+                if (r.admin){
+                    body.append(`<tr><td class="wafMono">${htmlEscape(r.rule)}</td><td colspan="5" class="wafHint">Admin console: not inspected</td></tr>`);
+                    return;
+                }
+                let select = `<select class="wafRuleMode" data-rule="${htmlEscape(r.rule)}">
+                    ${["", "detect", "block"].map(m => `<option value="${m}" ${(s.mode || "") == m ? "selected" : ""}>${modeName(m)}</option>`).join("")}
+                </select>`;
+                body.append(`<tr>
+                    <td class="wafMono">${htmlEscape(r.rule)}${r.disabled ? ` <span class="wafHint">(disabled)</span>` : ""}</td>
+                    <td>${select}</td>
+                    <td>${s.paranoia}</td>
+                    <td>${s.threshold}</td>
+                    <td>${(s.apps || []).map(htmlEscape).join(", ")}</td>
+                    <td>${(s.exclusions || []).length}</td>
+                </tr>`);
+            });
+            if (rules.length == 0){
+                body.append(`<tr><td colspan="6" class="wafHint">No proxy rules</td></tr>`);
+            }
+            body.find(".wafRuleMode").each(function(){
+                let rule = rules.find(r => r.rule == $(this).attr("data-rule"));
+                $(this).data("rule", rule).data("previous", $(this).val());
+            }).on("change", function(){ setRuleMode($(this)); });
+
+            if (exclusions.length == 0){
+                exBody.append(`<tr><td colspan="6" class="wafHint">None</td></tr>`);
+            }
+            exclusions.forEach(function(e){
+                let x = e.x;
+                exBody.append(`<tr>
+                    <td>${e.rule ? `<span class="wafMono">${htmlEscape(e.rule)}</span>` : "All rules"}</td>
+                    <td><a href="#" onclick="wafShowEvents({ruleId: ${jsArg(x.ruleId)}}); return false;">${x.ruleId}</a></td>
+                    <td>${exclusionScope(x)}</td>
+                    <td>${htmlEscape(x.note)}</td>
+                    <td style="white-space:nowrap;">${x.created ? htmlEscape(new Date(x.created * 1000).toLocaleDateString()) : ""}</td>
+                    <td class="right aligned"><button class="ui icon basic mini circular red button" title="Remove" onclick="wafRemoveExclusion(${jsArg(e.rule ? "rule" : "global")}, ${jsArg(e.rule)}, ${jsArg(x.id)});"><i class="trash alternate icon"></i></button></td>
+                </tr>`);
+            });
+        });
+    }
+
+    function setRuleMode(sel){
+        let r = sel.data("rule"), s = r.settings;
+        $.cjax({
+            url: "/api/waf/rule",
+            method: "POST",
+            data: {ep: r.rule, mode: sel.val(), paranoia: s.paranoia, threshold: s.threshold, apps: JSON.stringify(s.apps || [])},
+            success: function(data){
+                if (data.error != undefined){
+                    msgbox(data.error, false, 6000);
+                    sel.val(sel.data("previous"));
+                    return;
+                }
+                sel.data("previous", sel.val());
+                msgbox(r.rule + ": " + modeName(sel.val()));
+            }
+        });
+    }
+
+    window.wafRemoveExclusion = function(scope, rule, id){
+        wmConfirm("Remove this exclusion?", function(ok){
+            if (!ok) return;
+            $.cjax({
+                url: "/api/waf/exclusions/remove",
+                method: "POST",
+                data: {scope: scope, ep: rule, id: id},
+                success: function(data){
+                    if (data.error != undefined){
+                        msgbox(data.error, false, 6000);
+                        return;
+                    }
+                    msgbox("Exclusion removed");
+                    loadSettings();
+                }
+            });
+        });
+    };
+
+    function refresh(){
+        loadSettings();
+        wafLoadEvents(wafPage.offset);
+    }
+
+    $("#wafEnabledToggle").checkbox();
+    refresh();
+    tabSwitchEventBind["waf"] = refresh;
+})();
+</script>

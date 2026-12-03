@@ -9,6 +9,17 @@ This file lists Waymark Proxy's changes.
 - **MAJOR** (2.0.0): changes that need action when upgrading.
 - The version lives in `src/version_custom.go` (`PRODUCT_VERSION`). Release tags are `v<version>` (`v1.0.0`); CI refuses a tag that doesn't match the version built into the binary.
 
+## 3.9.0
+
+**New**
+- Web application firewall (**Access > Firewall (WAF)**), using Coraza and the OWASP Core Rule Set 4.25.0. It is off after upgrading; turn it on with the switch on its page.
+- Each proxy rule has a firewall mode (Off, Detect or Block), paranoia level, anomaly score threshold and application exclusions (cPanel, DokuWiki, Drupal, Nextcloud, phpBB, phpMyAdmin, WordPress, XenForo), in the rule editor's new **Firewall (WAF)** page. Existing rules start Off. New rules and the default site use a mode set on the firewall page, Detect at first.
+- Blocked requests get a 403 page with the event ID. A `blocked.html` in the web root's `templates` folder replaces it.
+- The firewall page lists this node's events with filters and details. **Exclude** on a matched rule adds an exclusion for a parameter or header under a path, a path, or everywhere, for one proxy rule or all of them.
+- Events are written to the system log and syslog; repeats from the same client and CRS rule are summed each minute.
+- A **Web Application Firewall** panel on the Status page shows the last 24 hours' detected and blocked requests and the top CRS rules, hosts and clients.
+- `conf/waf.json` is copied to HA standby nodes. Events (`log/waf_events.jsonl`) stay on each node.
+
 ## 3.8.0
 
 **Removed**

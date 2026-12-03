@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <!-- Waymark web application firewall block page. Replaced by <webroot>/templates/blocked.html.
+         Placeholders: {{host}}, {{event}}, {{time}} (already HTML-escaped). -->
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="robots" content="noindex">
+    <title>Request blocked</title>
+    <style>
+        :root { --bg: #f4f5f7; --card: #ffffff; --text: #1f2328; --muted: #59636e; --accent: #c62828; --border: #e1e4e8; }
+        @media (prefers-color-scheme: dark) {
+            :root { --bg: #111418; --card: #1b1f24; --text: #e6e8eb; --muted: #9aa4af; --accent: #ef5350; --border: #2d333b; }
+        }
+        * { box-sizing: border-box; }
+        body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center;
+               background: var(--bg); color: var(--text); padding: 24px 16px;
+               font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+        .card { background: var(--card); border: 1px solid var(--border); border-radius: 16px; padding: 40px 32px;
+                max-width: 560px; width: 100%; text-align: center; }
+        .icon { width: 64px; height: 64px; margin: 0 auto 20px; color: var(--accent); }
+        h1 { font-size: 1.6rem; margin: 0 0 12px; font-weight: 600; }
+        .message { color: var(--muted); font-size: 1.05rem; line-height: 1.55; margin: 0; }
+        .event { margin-top: 24px; font-size: 0.95rem; color: var(--muted); }
+        .event code { font-size: 1rem; color: var(--text); background: var(--bg); border: 1px solid var(--border); border-radius: 6px; padding: 2px 8px; }
+        .host { margin-top: 28px; font-size: 0.85rem; color: var(--muted); opacity: 0.8; overflow-wrap: anywhere; }
+    </style>
+</head>
+<body>
+    <div class="card">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 2l8 3v6c0 5-3.4 9.4-8 11-4.6-1.6-8-6-8-11V5l8-3z"/><path d="M9 9l6 6M15 9l-6 6"/>
+        </svg>
+        <h1>Request blocked</h1>
+        <p class="message">This request looked like an attack and was blocked by the site's firewall. If you think this is a mistake, contact the site's administrator and give them the event ID below.</p>
+        <p class="event">Event ID <code>{{event}}</code><br><span>{{time}}</span></p>
+        <div class="host">{{host}}</div>
+    </div>
+</body>
+</html>

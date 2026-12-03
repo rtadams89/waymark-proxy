@@ -385,6 +385,7 @@ func initAPIs(targetMux *http.ServeMux) {
 	RegisterMDNSAPIs(authRouter)
 	RegisterACMEAndAutoRenewerAPIs(authRouter)
 	RegisterStaticWebServerAPIs(authRouter)
+	RegisterWAFAPIs(authRouter)
 
 	targetMux.HandleFunc("/api/info/x", HandleHostInfo)
 	authRouter.HandleFunc("/api/info/geoip", HandleGeoIpLookup)

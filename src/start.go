@@ -334,6 +334,9 @@ func ShutdownSeq() {
 	}
 	saveAssetCacheDaily() // keep today's cache stats across restarts
 	stopTrafficCapture()  // finish a running capture's file
+	if wafEngine != nil {
+		wafEngine.Close()
+	}
 
 	if mdnsTickerStop != nil {
 		SystemWideLogger.Println("Stopping mDNS Discoverer (might take a few minutes)")

@@ -46,6 +46,10 @@ func (h *ProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 
+		if h.Parent.wafBlocked(w, r, sep) {
+			return
+		}
+
 		if sep.RequireRateLimit {
 			err := h.handleRateLimitRouting(w, r, sep)
 			if err != nil {
@@ -77,8 +81,7 @@ func (h *ProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		} else if !strings.HasSuffix(proxyingPath, "/") && sep.ProxyType != ProxyTypeRoot {
 			potentialProxtEndpoint := sep.GetVirtualDirectoryHandlerFromRequestURI(proxyingPath + "/")
 			if potentialProxtEndpoint != nil && !potentialProxtEndpoint.Disabled {
-				// Adds the missing trailing slash
-				http.Redirect(w, r, r.RequestURI+"/", http.StatusTemporaryRedirect)
+				http.Redirect(w, r, trailingSlashLocation(r), http.StatusTemporaryRedirect)
 				if !sep.DisableLogging {
 					clientIP := h.Parent.GetClientIPForEndpoint(r, sep)
 					h.Parent.Option.Logger.LogHTTPRequest(r, "redirect", 307, r.Host, "", clientIP)
@@ -95,7 +98,7 @@ func (h *ProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 	// ACL of the default site
 	blocked := h.handleAccessRouting(w, r, h.Parent.Root)
-	if blocked {
+	if blocked || h.Parent.wafBlocked(w, r, nil) {
 		return
 	}
 
@@ -103,8 +106,7 @@ func (h *ProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if !strings.HasSuffix(proxyingPath, "/") {
 		potentialProxtEndpoint := h.Parent.getTargetProxyEndpointFromRequestURI(proxyingPath + "/")
 		if potentialProxtEndpoint != nil {
-			// Adds the missing trailing slash
-			http.Redirect(w, r, r.RequestURI+"/", http.StatusTemporaryRedirect)
+			http.Redirect(w, r, trailingSlashLocation(r), http.StatusTemporaryRedirect)
 		} else {
 			h.handleRootRouting(w, r)
 		}

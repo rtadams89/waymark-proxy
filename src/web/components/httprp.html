@@ -307,6 +307,10 @@
                     <a class="item hrpedit_menu_item" cfgpage="security">
                         <i class="key icon"></i> <span class="editorSideMenuText">Security</span>
                     </a>
+                    <!-- Web application firewall (snippet/waf.html) -->
+                    <a class="item hrpedit_menu_item" cfgpage="waf">
+                        <i class="fire icon"></i> <span class="editorSideMenuText">Firewall (WAF)</span>
+                    </a>
                     <a class="item hrpedit_menu_item" cfgpage="tags">
                         <i class="tags icon"></i> <span class="editorSideMenuText">Tags</span>
                     </a>
@@ -580,6 +584,12 @@
                     </div>
                     <!-- Maintenance -->
                     <div class="rpconfig_content" rpcfg="maintenance">
+                        <iframe src="" class="wrapper_frame">
+
+                        </iframe>
+                    </div>
+                    <!-- Web application firewall -->
+                    <div class="rpconfig_content" rpcfg="waf">
                         <iframe src="" class="wrapper_frame">
 
                         </iframe>
@@ -1966,7 +1976,7 @@
     function wmAdminRuleEditor(subd){
         let editor = $("#httprpEditModalWrapper");
         let isAdmin = (subd.System == "admin-console");
-        ["upstream", "vdirs", "websocket", "headers", "maintenance", "security"].forEach(function(c){
+        ["upstream", "vdirs", "websocket", "headers", "maintenance", "security", "waf"].forEach(function(c){
             editor.find(`.hrpedit_menu_item[cfgpage='${c}']`).toggle(!isAdmin);
         });
         editor.find(".wmNotForSystem").toggle(!isAdmin);
@@ -2301,6 +2311,7 @@
             let frameURL = "snippet/assetCache.html?t=" + Date.now() + "#" + payload;
             editor.find(".rpconfig_content[rpcfg='cache'] .wrapper_frame").attr('src', frameURL);
             editor.find(".rpconfig_content[rpcfg='maintenance'] .wrapper_frame").attr('src', "snippet/maintenance.html?t=" + Date.now() + "#" + payload);
+            editor.find(".rpconfig_content[rpcfg='waf'] .wrapper_frame").attr('src', "snippet/waf.html?t=" + Date.now() + "#" + payload);
         })();
 
         /* ------------ Access Rule ------------ */

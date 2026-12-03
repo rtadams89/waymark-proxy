@@ -120,6 +120,7 @@ func main() {
 	}
 	initSelfUpdate()
 	initTrafficCapture()
+	initWAF()
 
 	initAPIs(webminPanelMux)
 

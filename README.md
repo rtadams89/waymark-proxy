@@ -27,6 +27,7 @@ Waymark Proxy ("Waymark") is a reverse proxy for homelabs and small networks. It
 - [Quick start: your first proxy](#quick-start-your-first-proxy)
 - [High availability (optional)](#high-availability-optional)
 - [Logs and syslog](#logs-and-syslog)
+- [Web application firewall](#web-application-firewall)
 - [Traffic capture](#traffic-capture)
 - [Upgrading](#upgrading)
 - [Building from source](#building-from-source)
@@ -124,6 +125,7 @@ Traefik and Caddy are excellent when your configuration lives in files or contai
 - **Lock-out protection:** when you use the admin console through Waymark's proxy, a change that would deny your own address on it is refused.
 - **Trusted proxies:** per proxy rule, use the client address forwarded by a CDN or load balancer in front of Waymark for ACLs, rate limiting and logs.
 - **SSO and authentication:** OAuth2/OpenID Connect, forward auth (Authelia, Authentik and similar) and the built-in Waymark Auth with users, groups and passkeys, plus basic auth per rule.
+- **Web application firewall** (**Access > Firewall (WAF)**): the OWASP Core Rule Set inspects requests for SQL injection, cross-site scripting, path traversal and other attacks, per rule in Detect or Block mode, with an events page, exclusions made from an event, a Status page panel and alerts in the system log and syslog. See [Web application firewall](#web-application-firewall).
 
 **Certificates**
 - ACME certificates from Let's Encrypt or another CA, with HTTP or DNS challenges and automatic renewal.
@@ -348,6 +350,21 @@ The message ID (RFC 5424) is the log's name (`system` or `traffic`). The severit
 
 Each server has its own queue, so a slow or unreachable server never slows the proxy: up to 4,096 messages wait while Waymark reconnects (retrying every 1 to 30 seconds), and messages beyond that are dropped and counted. With high availability and configuration sync on, these settings are copied to the standby nodes, and each node sends with its own host name.
 
+## Web application firewall
+
+**Access > Firewall (WAF)** inspects requests to proxy rules with [Coraza](https://coraza.io) and the [OWASP Core Rule Set](https://coreruleset.org) (CRS), built into the binary. Each rule that matches a request adds to its anomaly score; a request whose score reaches the threshold is an attack.
+
+- **Turning it on:** the switch on the firewall page turns inspection on for the whole node (off after upgrading). Each proxy rule then has its own mode in its editor (**Firewall (WAF)**), or in the Proxy Rules table on the firewall page: **Off**, **Detect** (log the attack and proxy the request) or **Block** (log it and answer 403 with a page showing the event ID). Existing rules start Off; new rules and the default site use the mode chosen on the firewall page (Detect at first). Virtual directories follow their rule. The admin console rule is not inspected.
+- **Per rule:** paranoia level 1 to 4 (default 1; higher levels run more rules and need more exclusions), the anomaly score threshold (default 5, so one critical match is enough) and application exclusions: the CRS plugins for cPanel, DokuWiki, Drupal, Nextcloud, phpBB, phpMyAdmin, WordPress and XenForo, which turn off rules known to misfire on them.
+- **What is inspected:** the request line, headers and, for form, JSON and XML requests, the first 128 KB of the body. File uploads, WebSocket traffic and responses are not inspected. Requests an ACL refuses are not inspected.
+- **Events:** the firewall page lists each attack with its time, rule, request, client, matched CRS rules and score, with filters, on the node that saw it (up to 10,000 events or 30 days, in `log/waf_events.jsonl`). Values of fields named like passwords, tokens, secrets or sessions, cookies and bearer tokens are masked, matched values are cut to 100 characters, and request bodies are not kept. The Status page's **Web Application Firewall** panel shows the last 24 hours, with links to the matching events.
+- **Exclusions:** **Exclude** on an event's matched rule turns that CRS rule off for one parameter or header under a path (preselected when there is one), for everything under a path, or everywhere, for the proxy rule or for all rules. Exclusions are listed on the firewall page and in the rule editor, and take effect at once.
+- **Alerts:** each event is written to the system log (and so to syslog when it is set up there) as `blocked GET app.example.com/search?q=… from 203.0.113.7: 942100 SQL Injection Attack Detected via libinjection (+2 more); score 15/5; event 9f4e3464fc2a`. Repeats from the same client and CRS rule within a minute are summed into one line.
+- **Your own block page:** put a `blocked.html` in the `templates` folder of Waymark's web root (default `./www/templates/`). The placeholders `{{host}}`, `{{event}}` and `{{time}}` are filled in.
+- **HA:** the firewall settings, global exclusions and each rule's settings are copied to the standby nodes. Events stay on each node.
+
+Start with Detect, watch the events for false positives and exclude them, then switch to Block.
+
 ## Traffic capture
 
 **Monitoring > Traffic Capture** records the traffic passing through Waymark on this node and saves it as a pcapng file to open in Wireshark.
@@ -420,6 +437,7 @@ Waymark keeps everything in its working directory (`/opt/waymark` above):
 | `conf/system.json` | Geo-IP lookups on or off, asset cache memory limit |
 | `conf/acme_prefs.json`, `conf/redirect_options.json`, `conf/webserv.json`, `conf/ui.json` | Preferred certificate authority, redirect matching options, static web server and WebDAV (readable only by Waymark's user), status page panels |
 | `conf/admin_console.json` | This machine's address and DNS name for the admin console rule when HA is off (each node keeps its own) |
+| `conf/waf.json` | Web application firewall switch, mode of new rules and exclusions for all rules (each rule's firewall settings are in its proxy rule file) |
 | `conf/ha.json` | HA cluster settings, including the cluster key (readable only by Waymark's user) |
 | `conf/sso/` | SSO settings: `oauth2.json` (readable only by Waymark's user), `forward.json`, and Waymark Auth's `options.json`, group policies and branding in `zorxauth/` |
 | `sys.db` | Secrets and accounts (admin accounts, Waymark Auth users and passkeys, ACME accounts and EAB credentials, DNS credentials, the sticky session key) and per-node state (statistics, counters, sessions) |
@@ -429,6 +447,7 @@ Waymark keeps everything in its working directory (`/opt/waymark` above):
 | `.update-state.json` | The last update or roll back and its outcome |
 | `.rolling-update.json` | The last rolling update of an HA cluster and its steps (on the node that ran it) |
 | `www/` | Static web server files and custom error page templates |
+| `log/waf_events.jsonl` | Web application firewall events of this node (readable only by Waymark's user) |
 | `captures/` | Traffic capture files (readable only by Waymark's user, deleted after 24 hours) |
 
 Back up `conf/` and `sys.db`, or use **System Backup & Restore** under **System > Settings**. HA nodes also have `/var/lib/waymark/ha` (the keepalived settings, role and sync state); it is recreated from the configuration if lost.
@@ -437,4 +456,4 @@ Back up `conf/` and `sys.db`, or use **System Backup & Restore** under **System 
 
 Waymark Proxy is free software under the [GNU Affero General Public License v3.0](LICENSE). It is based on [Zoraxy](https://github.com/tobychui/zoraxy) by [tobychui](https://github.com/tobychui) and contributors, but is a separate project: it isn't affiliated with or endorsed by Zoraxy, and Waymark issues belong [here](https://github.com/rtadams89/waymark-proxy/issues). Copyright © 2021-2026 tobychui and the Zoraxy contributors; changes and additions © 2026 Ryan Adams. It comes with no warranty. If you run a modified version that other people use over a network, the AGPL requires you to offer them its source code.
 
-The wordmark uses [Inter](https://rsms.me/inter/) (SIL Open Font License).
+The wordmark uses [Inter](https://rsms.me/inter/) (SIL Open Font License). The web application firewall uses [Coraza](https://github.com/corazawaf/coraza), the [OWASP Core Rule Set](https://github.com/coreruleset/coreruleset) and its application exclusion plugins (`src/mod/waf/crsplugins/`), all under the Apache License 2.0.

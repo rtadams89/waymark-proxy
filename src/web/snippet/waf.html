@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html>
+    <head>
+        <!-- Per-rule web application firewall settings, shown in the rule editor's
+             Firewall tab as snippet/waf.html#{"ept":"host","ep":"<rule>"} -->
+        <meta charset="utf-8">
+        <meta name="waymark.csrf.Token" content="{{.csrfToken}}">
+        <link rel="stylesheet" href="../script/semantic/semantic.min.css">
+        <script src="../script/jquery-3.6.0.min.js"></script>
+        <script src="../script/semantic/semantic.min.js"></script>
+        <script src="../script/utils.js"></script>
+        <style>
+            .wfSection{ padding: 1em; border-radius: 0.4em; border: 1px solid rgba(128,128,128,0.25); margin-bottom: 1em; }
+            .wfHint{ opacity: 0.7; font-size: 0.9em; }
+            .wfMono{ font-family: monospace; word-break: break-all; }
+            .wfApps{ display: grid; grid-template-columns: repeat(auto-fill, minmax(11em, 1fr)); gap: 0.5em; }
+            #wfGlobalOff{ border-color: #f2711c; background: rgba(242,113,28,0.08); }
+        </style>
+    </head>
+    <body>
+        <link rel="stylesheet" href="../darktheme.css">
+        <script src="../script/darktheme.js"></script>
+        <br>
+        <div class="ui container">
+            <div class="ui header">
+                <div class="content">
+                    Web Application Firewall
+                    <div class="sub header">Rule: <span class="wfMono" id="wfRuleName"></span></div>
+                </div>
+            </div>
+
+            <div class="wfSection" id="wfGlobalOff" style="display:none;">
+                <i class="orange exclamation triangle icon"></i> The web application firewall is turned off on the Access &gt; Firewall (WAF) page, so no request is inspected.
+            </div>
+
+            <div class="ui form" id="wfForm">
+                <div class="grouped fields">
+                    <label>Mode</label>
+                    <div class="field">
+                        <div class="ui radio checkbox"><input type="radio" name="mode" value=""><label>Off <span class="wfHint">· requests are not inspected</span></label></div>
+                    </div>
+                    <div class="field">
+                        <div class="ui radio checkbox"><input type="radio" name="mode" value="detect"><label>Detect <span class="wfHint">· attacks are logged and the request is proxied</span></label></div>
+                    </div>
+                    <div class="field">
+                        <div class="ui radio checkbox"><input type="radio" name="mode" value="block"><label>Block <span class="wfHint">· attacks are logged and get a 403 page with the event ID</span></label></div>
+                    </div>
+                </div>
+                <div class="two fields">
+                    <div class="field">
+                        <label>Paranoia level</label>
+                        <select name="paranoia">
+                            <option value="1">1 · few false positives (recommended)</option>
+                            <option value="2">2 · more rules, some false positives</option>
+                            <option value="3">3 · many rules, needs exclusions</option>
+                            <option value="4">4 · strictest, needs many exclusions</option>
+                        </select>
+                    </div>
+                    <div class="field">
+                        <label>Anomaly score threshold</label>
+                        <input type="number" name="threshold" min="1" max="1000">
+                        <div class="wfHint" style="margin-top: 0.3em;">Each matched rule adds to the request's score (critical 5, error 4, warning 3, notice 2). Requests that reach the threshold are attacks. Default 5.</div>
+                    </div>
+                </div>
+                <div class="field">
+                    <label>Application exclusions</label>
+                    <div class="wfHint" style="margin-bottom: 0.5em;">Turn off rules known to misfire on these applications (OWASP CRS plugins).</div>
+                    <div class="wfApps" id="wfApps"></div>
+                </div>
+                <button class="ui basic button" id="wfSaveBtn" onclick="saveWAF(); return false;"><i class="green save icon"></i> Save</button>
+                <button class="ui basic button" onclick="openEvents(); return false;"><i class="blue list icon"></i> Events of this rule</button>
+            </div>
+
+            <div class="ui divider"></div>
+            <h4>Exclusions of this rule</h4>
+            <p class="wfHint">Create exclusions with Exclude on an event (Access &gt; Firewall (WAF)). Exclusions for all rules are listed there.</p>
+            <table class="ui very basic compact unstackable table">
+                <thead><tr><th>CRS rule</th><th>Applies to</th><th>Note</th><th></th></tr></thead>
+                <tbody id="wfExclusions"></tbody>
+            </table>
+            <br>
+        </div>
+
+        <script>
+            let editingEndpoint = {};
+            let wfArea = wmTrackChanges("#wfForm", {saveButton: "#wfSaveBtn"});
+
+            function notify(msg, ok=true, ms=undefined){
+                if (parent && parent !== window && parent.msgbox){ parent.msgbox(msg, ok, ms); } else { wmAlert(msg, null, {error: !ok}); }
+            }
+
+            function exclusionScope(x){
+                let parts = [];
+                if (x.target) parts.push(`<span class="wfMono">${htmlEscape(x.target)}</span>`);
+                parts.push(x.path ? `under <span class="wfMono">${htmlEscape(x.path)}</span>` : "every path");
+                return parts.join(" ");
+            }
+
+            function renderExclusions(list){
+                let body = $("#wfExclusions").empty();
+                if (!list || list.length == 0){
+                    body.append(`<tr><td colspan="4" class="wfHint">None</td></tr>`);
+                    return;
+                }
+                list.forEach(function(x){
+                    body.append(`<tr>
+                        <td>${x.ruleId}</td>
+                        <td>${exclusionScope(x)}</td>
+                        <td>${htmlEscape(x.note)}</td>
+                        <td class="right aligned"><button class="ui icon basic mini circular red button" title="Remove" onclick="removeExclusion(${jsArg(x.id)});"><i class="trash alternate icon"></i></button></td>
+                    </tr>`);
+                });
+            }
+
+            function load(){
+                $.get("/api/waf/settings", function(s){
+                    if (s.error != undefined){
+                        notify(s.error, false);
+                        return;
+                    }
+                    $("#wfGlobalOff").toggle(!s.enabled);
+                    let box = $("#wfApps").empty();
+                    (s.apps || []).forEach(function(a){
+                        box.append(`<div class="ui checkbox"><input type="checkbox" name="app" value="${htmlEscape(a.id)}"><label>${htmlEscape(a.name)}</label></div>`);
+                    });
+                    $.get("/api/waf/rule?ep=" + encodeURIComponent(editingEndpoint.ep), function(rs){
+                        if (rs.error != undefined){
+                            notify(rs.error, false);
+                            return;
+                        }
+                        $(`#wfForm input[name=mode][value="${rs.mode || ""}"]`).prop("checked", true);
+                        $("#wfForm [name=paranoia]").val(String(rs.paranoia));
+                        $("#wfForm [name=threshold]").val(rs.threshold);
+                        $("#wfApps input").each(function(){ $(this).prop("checked", (rs.apps || []).includes(this.value)); });
+                        $(".ui.checkbox").checkbox();
+                        renderExclusions(rs.exclusions);
+                        wfArea.reset();
+                    });
+                });
+            }
+
+            function saveWAF(){
+                let apps = $("#wfApps input:checked").map(function(){ return this.value; }).get();
+                $("#wfSaveBtn").addClass("loading disabled");
+                $.cjax({
+                    url: "/api/waf/rule",
+                    method: "POST",
+                    data: {
+                        ep: editingEndpoint.ep,
+                        mode: $("#wfForm input[name=mode]:checked").val() || "",
+                        paranoia: $("#wfForm [name=paranoia]").val(),
+                        threshold: $("#wfForm [name=threshold]").val(),
+                        apps: JSON.stringify(apps)
+                    },
+                    success: function(data){
+                        $("#wfSaveBtn").removeClass("loading disabled");
+                        if (data.error != undefined){
+                            notify(data.error, false, 6000);
+                            return;
+                        }
+                        notify("Firewall settings saved");
+                        load();
+                    },
+                    error: function(){
+                        $("#wfSaveBtn").removeClass("loading disabled");
+                        notify("Failed to save firewall settings", false);
+                    }
+                });
+            }
+
+            function removeExclusion(id){
+                wmConfirm("Remove this exclusion?", function(ok){
+                    if (!ok) return;
+                    $.cjax({
+                        url: "/api/waf/exclusions/remove",
+                        method: "POST",
+                        data: {scope: "rule", ep: editingEndpoint.ep, id: id},
+                        success: function(data){
+                            if (data.error != undefined){
+                                notify(data.error, false, 6000);
+                                return;
+                            }
+                            notify("Exclusion removed");
+                            load();
+                        }
+                    });
+                });
+            }
+
+            function openEvents(){
+                try {
+                    if (parent && parent.wafShowEvents){
+                        if (parent.wmHasUnsavedChanges("#httprpEditModalWrapper")){
+                            notify("Save or discard the changes in the rule editor first", false);
+                            return;
+                        }
+                        parent.closeHttpRuleEditor();
+                        parent.wafShowEvents({rule: editingEndpoint.ep});
+                    }
+                } catch (e) {}
+            }
+
+            if (window.location.hash.length > 1){
+                try{
+                    editingEndpoint = JSON.parse(decodeURIComponent(window.location.hash.substr(1)));
+                    $("#wfRuleName").text(editingEndpoint.ep);
+                    load();
+                }catch(ex){
+                    console.log("Unable to load endpoint data from hash", ex);
+                }
+            }
+        </script>
+    </body>
+</html>

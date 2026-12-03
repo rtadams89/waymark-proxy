@@ -336,7 +336,7 @@ func (router *Router) StartProxyService() error {
 // (port 80 and secondary listeners).
 func (router *Router) handleNonTLSRequest(w http.ResponseWriter, r *http.Request, sep *ProxyEndpoint) {
 	// ACL
-	if router.accessRefused(w, r, sep) {
+	if router.accessRefused(w, r, sep) || router.wafBlocked(w, r, sep) {
 		return
 	}
 

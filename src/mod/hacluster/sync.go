@@ -53,6 +53,7 @@ var SyncConfEntries = []string{
 	"trusted_proxies.json", // trusted proxy addresses
 	"log_conf.json",        // log rotation settings
 	"log_outputs.json",     // log file and syslog outputs
+	"waf.json",             // web application firewall settings and global exclusions
 	// Settings files
 	"listener.json",         // listening port, TLS and HTTP options
 	"system.json",           // Geo-IP lookups, asset cache memory limit

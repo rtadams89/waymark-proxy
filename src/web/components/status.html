@@ -235,6 +235,38 @@
         background: var(--theme_background);
     }
 
+    /* Web application firewall panel */
+    #status .wafPanelLink, #status .wafTopLists .rankingBarRow{
+        cursor: pointer;
+    }
+    #status .wafHourly{
+        display: flex;
+        align-items: flex-end;
+        gap: 2px;
+        height: 48px;
+        margin: 1em 0;
+    }
+    #status .wafHourly .wafHour{
+        flex: 1;
+        display: flex;
+        flex-direction: column-reverse;
+        height: 100%;
+        background: var(--theme_bg_active);
+        border-radius: 2px;
+        overflow: hidden;
+    }
+    #status .wafHourly .wafHourBlocked{ background: #db2828; }
+    #status .wafHourly .wafHourDetected{ background: #f2711c; }
+    #status .wafTopLists{
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(14em, 1fr));
+        gap: 1em;
+    }
+    #status .wafTopLists b{
+        display: block;
+        margin-bottom: 0.5em;
+    }
+
     #status .topCountryRow{
         display: flex;
         align-items: center;
@@ -632,6 +664,28 @@
                         <div class="certOverviewLabel"><i class="red times circle icon"></i>Expired</div>
                         <div class="certOverviewValue" id="certExpired">-</div>
                     </div>
+                </div>
+            </div>
+    </div>
+    <div class="zrTile" data-panel="waf" data-size="full">
+        <div class="dashboard-card">
+                <h4>Web Application Firewall</h4>
+                <p class="cardSubtitle" id="wafPanelSub">Attacks in the last 24 hours on this node</p>
+                <div class="certOverviewBox">
+                    <div class="certOverviewItem wafPanelLink" data-filter='{"action":"blocked","hours":"24"}'>
+                        <div class="certOverviewLabel"><i class="red ban icon"></i>Blocked</div>
+                        <div class="certOverviewValue" id="wafPanelBlocked">-</div>
+                    </div>
+                    <div class="certOverviewItem wafPanelLink" data-filter='{"action":"detected","hours":"24"}'>
+                        <div class="certOverviewLabel"><i class="orange eye icon"></i>Detected</div>
+                        <div class="certOverviewValue" id="wafPanelDetected">-</div>
+                    </div>
+                </div>
+                <div class="wafHourly" id="wafPanelHourly"></div>
+                <div class="wafTopLists">
+                    <div><b>Top CRS rules</b><div id="wafPanelRules"></div></div>
+                    <div><b>Top hosts</b><div id="wafPanelHosts"></div></div>
+                    <div><b>Top clients</b><div id="wafPanelClients"></div></div>
                 </div>
             </div>
     </div>
@@ -1286,3 +1340,4 @@
 <script src="script/statusCache.js"></script>
 <script src="script/statusUpstreams.js"></script>
 <script src="script/statusHA.js"></script>
+<script src="script/statusWAF.js"></script>
