@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -1103,6 +1104,7 @@ func DeleteProxyEndpoint(w http.ResponseWriter, r *http.Request) {
 	}
 
 	UpdateUptimeMonitorTargets()
+	dynamicProxyRouter.UpdateSecondaryListeners()
 
 	utils.SendOK(w)
 }
@@ -1696,6 +1698,7 @@ func ReverseProxyToggleRuleSet(w http.ResponseWriter, r *http.Request) {
 	}
 
 	UpdateUptimeMonitorTargets()
+	dynamicProxyRouter.UpdateSecondaryListeners()
 
 	utils.SendOK(w)
 }
@@ -2628,19 +2631,20 @@ func HandleSetListeningPorts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var newPorts []string
-	err = json.Unmarshal([]byte(portsJSON), &newPorts)
+	var requestedPorts []string
+	err = json.Unmarshal([]byte(portsJSON), &requestedPorts)
 	if err != nil {
 		utils.SendErrorResponse(w, "invalid ports JSON: "+err.Error())
 		return
 	}
 
-	// Validate each port entry
-	for _, port := range newPorts {
+	newPorts := []string{}
+	for _, port := range requestedPorts {
 		port = strings.TrimSpace(port)
-		if port == "" {
+		if port == "" || slices.Contains(newPorts, port) {
 			continue
 		}
+		newPorts = append(newPorts, port)
 
 		if !strings.Contains(port, ":") {
 			utils.SendErrorResponse(w, "invalid port format: "+port+" (must be :port or ip:port)")
@@ -2667,7 +2671,31 @@ func HandleSetListeningPorts(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	// tls: the addresses serving HTTPS; when absent, existing ones are kept
+	var tlsPorts []string
+	if tlsJSON, err := utils.PostPara(r, "tls"); err == nil {
+		if err := json.Unmarshal([]byte(tlsJSON), &tlsPorts); err != nil {
+			utils.SendErrorResponse(w, "invalid tls JSON: "+err.Error())
+			return
+		}
+	} else {
+		tlsPorts = targetProxyEndpoint.ListeningPortsTLS
+	}
+	newTLSPorts := []string{}
+	for _, port := range tlsPorts {
+		port = strings.TrimSpace(port)
+		if slices.Contains(newPorts, port) && !slices.Contains(newTLSPorts, port) {
+			newTLSPorts = append(newTLSPorts, port)
+		}
+	}
+
+	if err := dynamicProxyRouter.ListenerProtocolConflict(targetProxyEndpoint.RootOrMatchingDomain, newPorts, newTLSPorts); err != nil {
+		utils.SendErrorResponse(w, err.Error())
+		return
+	}
+
 	targetProxyEndpoint.ListeningPorts = newPorts
+	targetProxyEndpoint.ListeningPortsTLS = newTLSPorts
 
 	// Save to file
 	err = SaveReverseProxyConfig(targetProxyEndpoint)
@@ -2689,16 +2717,19 @@ func HandleSetListeningPorts(w http.ResponseWriter, r *http.Request) {
 func HandleListSecondaryListeners(w http.ResponseWriter, r *http.Request) {
 	type ListenerInfo struct {
 		Address string   `json:"address"`
+		HTTPS   bool     `json:"https"`
 		Domains []string `json:"domains"`
 	}
 
 	commonPorts := dynamicProxyRouter.GetCommonListeningPorts()
+	useTLS := dynamicProxyRouter.SecondaryListenerTLS()
 
 	// Convert map to sorted array
 	var listeners []ListenerInfo
 	for addr, domains := range commonPorts {
 		listeners = append(listeners, ListenerInfo{
 			Address: addr,
+			HTTPS:   useTLS[addr],
 			Domains: domains,
 		})
 	}

@@ -14,6 +14,7 @@
 import { createRequire } from "node:module";
 const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
+const tls = require("node:tls");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8000";
 const ADMIN_USER = process.env.ADMIN_USER || "uitest";
@@ -200,6 +201,44 @@ async function main() {
         await sleep(500);
         assert(!(await dialogShown()), "closing the unchanged editor asked about unsaved changes");
         await api("/api/proxy/del", { ep: "uitest.example.com" });
+    });
+
+    await test("additional listening addresses: added as HTTPS, switched to HTTP, removed", async () => {
+        const rule = "uitest-listen.example.com", addr = ":18443";
+        const add = await api("/api/proxy/add", { type: "host", rootname: rule, tls: false, ep: "127.0.0.1:9", tags: "" });
+        assert(!add || add.error == undefined, "could not create the test rule: " + JSON.stringify(add));
+        await openTab("httprp");
+        await page.waitForFunction(r => $(`tr[eptuuid='${r}']`).length > 0, rule, { timeout: 10000 });
+        await ev(r => editEndpoint(r.hexEncode()), rule);
+        await page.waitForFunction(() => $("#httprpEditModalWrapper").is(":visible"), null, { timeout: 10000 });
+        await sleep(1500);
+        await ev(a => { $("#httprpEditModalWrapper .new_listening_port_input").val(a).trigger("input"); $("#httprpEditModalWrapper .addListeningPortBtn").click(); }, addr);
+        await sleep(1500);
+        let detail = await api("/api/proxy/detail", { type: "host", epname: rule });
+        assert(detail.ListeningPortsTLS && detail.ListeningPortsTLS.includes(addr), "the address was not saved as HTTPS: " + JSON.stringify(detail.ListeningPortsTLS));
+        assert(await ev(() => $("#httprpEditModalWrapper .listening_ports_list").text().includes("https://:18443")), "the editor does not show the address as HTTPS");
+        const host = new URL(BASE).hostname;
+        const handshake = await new Promise(resolve => {
+            const sock = tls.connect({ host, port: 18443, servername: rule, rejectUnauthorized: false }, () => { sock.end(); resolve(true); });
+            sock.on("error", () => resolve(false));
+            sock.setTimeout(5000, () => { sock.destroy(); resolve(false); });
+        });
+        assert(handshake, "the HTTPS listening address did not complete a TLS handshake");
+        await ev(() => $("#httprpEditModalWrapper .switchListeningProtoBtn").first().click());
+        await sleep(1500);
+        detail = await api("/api/proxy/detail", { type: "host", epname: rule });
+        assert(!(detail.ListeningPortsTLS || []).includes(addr), "the address did not switch to HTTP");
+        assert(await ev(() => $("#httprpEditModalWrapper .listening_ports_list").text().includes("http://:18443")), "the editor does not show the address as HTTP");
+        await ev(() => $("#httprpEditModalWrapper .removeListeningPortBtn").first().click());
+        await sleep(400);
+        await dialogButton(1); // Remove
+        await sleep(1500);
+        detail = await api("/api/proxy/detail", { type: "host", epname: rule });
+        assert(!(detail.ListeningPorts || []).includes(addr), "the address was not removed");
+        assert(!(await ev(() => wmHasUnsavedChanges())), "the editor reports unsaved changes");
+        await ev(() => closeHttpRuleEditor());
+        await sleep(500);
+        await api("/api/proxy/del", { ep: rule });
     });
 
     await test("side panel: clicking outside with unsaved changes asks first", async () => {

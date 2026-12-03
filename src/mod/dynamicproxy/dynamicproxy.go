@@ -123,8 +123,7 @@ func NewDynamicProxy(option RouterOption) (*Router, error) {
 		loadBalancer:        option.LoadBalancer,
 		rateLimitCounter:    RequestCountPerIpTable{},
 		captchaSessionStore: captcha.NewSessionStore(),
-		secondaryServers:    make(map[string]*http.Server),
-		secondaryStopChans:  make(map[string]chan bool),
+		secondaryListeners:  make(map[string]*secondaryListener),
 	}
 
 	thisRouter.mux = &ProxyHandler{
@@ -473,118 +472,9 @@ func (router *Router) handleCaptchaGating(w http.ResponseWriter, r *http.Request
 	return true, true
 }
 
-func (router *Router) startSecondaryListeners() {
-	commonPorts := router.GetCommonListeningPorts()
-
-	for addr, domains := range commonPorts {
-		router.secondaryServerMutex.RLock()
-		_, exists := router.secondaryServers[addr]
-		router.secondaryServerMutex.RUnlock()
-
-		if exists {
-			continue
-		}
-
-		router.Option.Logger.PrintAndLog("http-proxy", "Starting secondary listener on "+addr+" for domains: "+strings.Join(domains, ", "), nil)
-
-		secondaryServer := &http.Server{
-			Addr: addr,
-			Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-				domainOnly := requestHostname(r.Host)
-
-				sep := router.GetProxyEndpointFromHostname(domainOnly)
-
-				if sep != nil && router.isDomainListeningOnPort(sep, addr) {
-					router.handleNonTLSRequest(w, r, sep)
-					return
-				}
-
-				// No rule for this host and port: no response or 404
-				if router.Root.DefaultSiteOption == DefaultSite_NoResponse {
-					hijacker, ok := w.(http.Hijacker)
-					if !ok {
-						w.Header().Set("Connection", "close")
-						return
-					}
-					conn, _, err := hijacker.Hijack()
-					if err != nil {
-						w.Header().Set("Connection", "close")
-						return
-					}
-					conn.Close()
-				} else {
-					http.NotFound(w, r)
-				}
-			}),
-			ReadHeaderTimeout: time.Duration(router.Option.ReadHeaderTimeout) * time.Second,
-			WriteTimeout:      time.Duration(router.Option.WriteTimeout) * time.Second,
-			IdleTimeout:       time.Duration(router.Option.IdleTimeout) * time.Second,
-		}
-
-		stopChan := make(chan bool)
-
-		router.secondaryServerMutex.Lock()
-		router.secondaryServers[addr] = secondaryServer
-		router.secondaryStopChans[addr] = stopChan
-		router.secondaryServerMutex.Unlock()
-
-		go func(addr string) {
-			<-stopChan
-			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-			defer cancel()
-			secondaryServer.Shutdown(ctx)
-		}(addr)
-
-		go func(addr string) {
-			if err := secondaryServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-				router.Option.Logger.PrintAndLog("http-proxy", "Secondary listener on "+addr+" failed", err)
-			}
-		}(addr)
-	}
-}
-
-func (router *Router) isDomainListeningOnPort(endpoint *ProxyEndpoint, addr string) bool {
-	if endpoint == nil || endpoint.ListeningPorts == nil {
-		return false
-	}
-
-	for _, port := range endpoint.ListeningPorts {
-		if strings.TrimSpace(port) == addr {
-			return true
-		}
-	}
-
-	return false
-}
-
-// UpdateSecondaryListeners starts and stops secondary listeners to match
-// the rules' listening ports.
-func (router *Router) UpdateSecondaryListeners() {
-	if !router.Running {
-		return
-	}
-
-	newCommonPorts := router.GetCommonListeningPorts()
-
-	router.secondaryServerMutex.Lock()
-	for addr := range router.secondaryServers {
-		if _, exists := newCommonPorts[addr]; !exists {
-			if stopChan, ok := router.secondaryStopChans[addr]; ok {
-				stopChan <- true
-			}
-			delete(router.secondaryServers, addr)
-			delete(router.secondaryStopChans, addr)
-			router.Option.Logger.PrintAndLog("http-proxy", "Stopped secondary listener on "+addr, nil)
-		}
-	}
-	router.secondaryServerMutex.Unlock()
-
-	router.startSecondaryListeners()
-}
-
 // StopProxyService stops the proxy server and waits for all listeners to close
 func (router *Router) StopProxyService() error {
-	if router.server == nil && router.tlsListener == nil && router.tlsRedirectStop == nil && router.h3Server == nil && len(router.secondaryServers) == 0 {
+	if router.server == nil && router.tlsListener == nil && router.tlsRedirectStop == nil && router.h3Server == nil && len(router.secondaryListeners) == 0 {
 		return errors.New("reverse proxy server already stopped")
 	}
 
@@ -634,13 +524,13 @@ func (router *Router) StopProxyService() error {
 	}
 
 	router.secondaryServerMutex.Lock()
-	for addr, stopChan := range router.secondaryStopChans {
+	for addr, l := range router.secondaryListeners {
 		wg.Add(1)
-		go func(address string, ch chan bool) {
+		go func(address string, l *secondaryListener) {
 			defer wg.Done()
-			ch <- true
+			l.shutdown()
 			router.Option.Logger.PrintAndLog("http-proxy", "Secondary listener on "+address+" stopped", nil)
-		}(addr, stopChan)
+		}(addr, l)
 	}
 	router.secondaryServerMutex.Unlock()
 
@@ -662,8 +552,7 @@ func (router *Router) StopProxyService() error {
 	router.h3Conn = nil
 
 	router.secondaryServerMutex.Lock()
-	router.secondaryServers = make(map[string]*http.Server)
-	router.secondaryStopChans = make(map[string]chan bool)
+	router.secondaryListeners = make(map[string]*secondaryListener)
 	router.secondaryServerMutex.Unlock()
 
 	router.Running = false

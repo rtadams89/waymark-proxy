@@ -398,12 +398,16 @@
                             <small class="ruleListenIPNote" style="display: block; margin-top: 0.4em; opacity: 0.8;"></small>
                             <div class="ui divider"></div>
                             <b>Additional Listening Addresses</b>
-                            <p style="margin-top: 0.4em;"><small>Other addresses and ports this proxy rule also listens on, besides the main listening port (e.g. :8080 or 192.168.1.1:8080)</small></p>
+                            <p style="margin-top: 0.4em;"><small>Other addresses and ports this proxy rule also listens on, besides the main listening port (e.g. :8443 or 192.168.1.1:8443). HTTPS addresses use the certificate for the requested host and the TLS profile; rules sharing an address use the same protocol.</small></p>
                             <div class="listening_ports_list" style="margin-top:0.4em;">
                                 <!-- Listening ports will be populated here -->
                             </div>
                             <div class="ui action small fluid input httprpNewPortBox" style="margin-top: 0.4em;" data-wm-untracked>
-                                <input type="text" class="new_listening_port_input" placeholder=":8080 or 192.168.1.1:8080">
+                                <input type="text" class="new_listening_port_input" placeholder=":8443 or 192.168.1.1:8443">
+                                <select class="new_listening_port_proto" title="Protocol" style="border: 1px solid var(--button_border_color); background: var(--theme_bg_primary); color: var(--text_color); padding: 0 0.6em;">
+                                    <option value="https">HTTPS</option>
+                                    <option value="http">HTTP</option>
+                                </select>
                                 <button class="ui green basic icon button addListeningPortBtn">
                                     <i class="ui plus icon"></i>
                                 </button>
@@ -825,16 +829,16 @@
         return tagList;
     }
 
+    // listenAddrLabel returns an additional listening address with its scheme
+    function listenAddrLabel(port, tlsPorts){
+        let scheme = (tlsPorts || []).includes(port) ? "https://" : "http://";
+        return htmlEscape(scheme + port);
+    }
+
     function renderListeningPortsList(subd){
         let portsList = "";
-        let ports = [];
-        
-        // Only show alternative listening ports (not primary or redirect ports)
         if (subd.ListeningPorts && subd.ListeningPorts.length > 0) {
-            subd.ListeningPorts.forEach(port => {
-                ports.push(port);
-            });
-            portsList = ports.join("<br>");
+            portsList = subd.ListeningPorts.map(p => listenAddrLabel(p, subd.ListeningPortsTLS)).join("<br>");
         } else {
             portsList = `<small style="opacity: 0.3; pointer-events: none; user-select: none;">None</small>`;
         }
@@ -868,7 +872,7 @@
             }
         }
         if (subd.ListeningPorts && subd.ListeningPorts.length > 0){
-            main += `<br><small style="opacity: 0.8;" title="Additional listening addresses">${subd.ListeningPorts.map(p => htmlEscape(String(p))).join("<br>")}</small>`;
+            main += `<br><small style="opacity: 0.8;" title="Additional listening addresses">${subd.ListeningPorts.map(p => listenAddrLabel(p, subd.ListeningPortsTLS)).join("<br>")}</small>`;
         }
         return main;
     }
@@ -1739,22 +1743,39 @@
     }
 
     /* Listening Ports Management */
-    function renderListeningPorts(uuid, ports){
+    // The open rule's additional listening addresses
+    var httprpListen = {subd: null, ports: [], tls: []};
+
+    function setListeningPorts(ports, tlsPorts){
+        httprpListen.ports = ports;
+        httprpListen.tls = tlsPorts;
+        if (httprpListen.subd){
+            httprpListen.subd.ListeningPorts = ports;
+            httprpListen.subd.ListeningPortsTLS = tlsPorts;
+        }
+    }
+
+    function renderListeningPorts(uuid){
+        let ports = httprpListen.ports;
+        let tlsPorts = httprpListen.tls;
         let editor = $("#httprpEditModalWrapper");
         let html = "";
         if (ports.length == 0) {
             html = '<small style="opacity: 0.3;">No additional listening addresses</small>';
         } else {
             html = '<div class="ui list">';
-            ports.forEach(function(port, index){
-                port = htmlEscape(port); //"ip:port" or ":port"
+            ports.forEach(function(port){
+                let https = tlsPorts.includes(port);
                 html += `<div class="item">
                     <i class="angle double right blue icon"></i>
                     <div class="content">
                         <div class="description">
-                            ${htmlEscape(port)}
-                            <button class="ui mini red basic icon button removeListeningPortBtn" style="float: right; margin-left: 0.5em;" data-port="${htmlEscape(port)}">
+                            ${listenAddrLabel(port, tlsPorts)}
+                            <button class="ui mini red basic icon button removeListeningPortBtn" style="float: right; margin-left: 0.5em;" data-port="${htmlEscape(port)}" title="Remove">
                                 <i class="trash icon"></i>
+                            </button>
+                            <button class="ui mini basic button switchListeningProtoBtn" style="float: right;" data-port="${htmlEscape(port)}" title="Switch to ${https ? "HTTP" : "HTTPS"}">
+                                <i class="${https ? "lock" : "unlock"} icon"></i> ${https ? "HTTPS" : "HTTP"}
                             </button>
                         </div>
                     </div>
@@ -1763,28 +1784,41 @@
             html += '</div>';
         }
         editor.find(".listening_ports_list").html(html);
-        
-        // Bind remove button events
+
         editor.find(".removeListeningPortBtn").off("click").on("click", function(){
             let portToRemove = $(this).attr("data-port");
             wmConfirm("Remove listening address " + portToRemove + "?", function(ok){
                 if (!ok) return;
                 let newPorts = ports.filter(p => p !== portToRemove);
-                saveListeningPorts(uuid, newPorts, function(){
-                    renderListeningPorts(uuid, newPorts);
+                let newTLS = tlsPorts.filter(p => p !== portToRemove);
+                saveListeningPorts(uuid, newPorts, newTLS, function(){
+                    setListeningPorts(newPorts, newTLS);
+                    renderListeningPorts(uuid);
                     msgbox("Listening address removed");
                 });
             });
         });
+
+        editor.find(".switchListeningProtoBtn").off("click").on("click", function(){
+            let port = $(this).attr("data-port");
+            let toHTTPS = !tlsPorts.includes(port);
+            let newTLS = toHTTPS ? tlsPorts.concat([port]) : tlsPorts.filter(p => p !== port);
+            saveListeningPorts(uuid, ports, newTLS, function(){
+                setListeningPorts(ports, newTLS);
+                renderListeningPorts(uuid);
+                msgbox(port + " now serves " + (toHTTPS ? "HTTPS" : "HTTP"));
+            });
+        });
     }
-    
-    function saveListeningPorts(uuid, ports, callback){
+
+    function saveListeningPorts(uuid, ports, tlsPorts, callback){
         $.cjax({
             url: "/api/proxy/listeningPorts/set",
             method: "POST",
             data: {
                 "domain": uuid,
-                "ports": JSON.stringify(ports)
+                "ports": JSON.stringify(ports),
+                "tls": JSON.stringify(tlsPorts)
             },
             success: function(data){
                 if (data.error !== undefined){
@@ -2169,37 +2203,36 @@
             httprpEditorLoadDone();
         });
         /* ------------ Listening Ports ------------ */
-        let listeningPorts = subd.ListeningPorts || [];
-        renderListeningPorts(uuid, listeningPorts);
+        httprpListen.subd = subd;
+        setListeningPorts((subd.ListeningPorts || []).slice(), (subd.ListeningPortsTLS || []).slice());
+        renderListeningPorts(uuid);
         editor.find(".new_listening_port_input").val("");
+        editor.find(".new_listening_port_proto").val("https");
         httprpNewPortArea.reset();
-        
+
         editor.find(".addListeningPortBtn").off("click").on("click", function(){
             let newPort = editor.find(".new_listening_port_input").val().trim();
+            let https = editor.find(".new_listening_port_proto").val() == "https";
             if (newPort == "") {
                 msgbox("Please enter a listening address", false);
                 return;
             }
-            
-            // Validate format
             if (!newPort.includes(":")) {
-                msgbox("Use :port or ip:port (e.g. :8080 or 192.168.1.1:8080)", false);
+                msgbox("Use :port or ip:port (e.g. :8443 or 192.168.1.1:8443)", false);
                 return;
             }
-            
-            // Check if already exists
-            if (listeningPorts.includes(newPort)) {
+            if (httprpListen.ports.includes(newPort)) {
                 msgbox("This listening address is already added", false);
                 return;
             }
-            
-            // Add to array
-            listeningPorts.push(newPort);
-            
-            // Save to server
-            saveListeningPorts(uuid, listeningPorts, function(){
-                renderListeningPorts(uuid, listeningPorts);
+
+            let newPorts = httprpListen.ports.concat([newPort]);
+            let newTLS = https ? httprpListen.tls.concat([newPort]) : httprpListen.tls.slice();
+            saveListeningPorts(uuid, newPorts, newTLS, function(){
+                setListeningPorts(newPorts, newTLS);
+                renderListeningPorts(uuid);
                 editor.find(".new_listening_port_input").val("");
+                editor.find(".new_listening_port_proto").val("https");
                 httprpNewPortArea.reset();
                 msgbox("Listening address added");
             });

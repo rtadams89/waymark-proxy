@@ -126,10 +126,8 @@ type Router struct {
 	tlsFailuresOnce sync.Once
 
 	// Secondary listening ports and their servers
-	secondaryServers     map[string]*http.Server //Map of secondary listening servers, key is the listening address (ip:port or :port)
-	secondaryStopChans   map[string]chan bool    //Stop channels for secondary listening servers
-	secondaryServerMutex sync.RWMutex            //Mutex for accessing secondary server maps
-
+	secondaryListeners   map[string]*secondaryListener // keyed by listening address (ip:port or :port)
+	secondaryServerMutex sync.RWMutex
 }
 
 // Auth credential for basic auth on certain endpoints
@@ -240,6 +238,7 @@ type ProxyEndpoint struct {
 	UseActiveLoadBalance bool                    //Use active loadbalancing, default passive
 	Disabled             bool                    //If the rule is disabled
 	ListeningPorts       []string                //Alternative listening ports in format "ip:port" or ":port" (e.g., ":8080", "192.168.1.1:8080")
+	ListeningPortsTLS    []string                // Entries of ListeningPorts that serve HTTPS
 	ListenIP             string                  // Answer only on this address of the host (e.g. a floating IP); "" for every address
 
 	//Inbound TLS/SSL Related

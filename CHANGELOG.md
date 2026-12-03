@@ -9,6 +9,17 @@ This file lists Waymark Proxy's changes.
 - **MAJOR** (2.0.0): changes that need action when upgrading.
 - The version lives in `src/version_custom.go` (`PRODUCT_VERSION`). Release tags are `v<version>` (`v1.0.0`); CI refuses a tag that doesn't match the version built into the binary.
 
+## 3.6.0
+
+**New**
+- Additional listening addresses can serve HTTPS. Each address in a rule's editor (Host → Additional Listening Addresses) is HTTP or HTTPS, chosen when it is added and switched with its HTTP/HTTPS button. New addresses default to HTTPS. HTTPS addresses pick the certificate by the requested host, and use the TLS profile, the TLS profile exceptions and the refused-handshake log, like the main listener.
+- Rules that share an address must use the same protocol; saving a different one is refused with the rule that uses it.
+- The rule list, the rule editor and Global Settings (Additional Listening Addresses) show each address with `http://` or `https://`.
+- Existing addresses keep serving HTTP.
+
+**Fixes**
+- Disabling or deleting a rule stops its additional listening addresses straight away; they kept answering until the proxy restarted.
+
 ## 3.5.2
 
 **Security**
