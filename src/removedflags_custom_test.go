@@ -9,14 +9,14 @@ import (
 func TestRemovedFlagsAreAcceptedAndIgnored(t *testing.T) {
 	fs := flag.NewFlagSet("t", flag.ContinueOnError)
 	flags := map[string]*removedFlag{}
-	for name := range removedFlagNotes {
-		flags[name] = &removedFlag{}
+	for name, info := range removedFlagNotes {
+		flags[name] = &removedFlag{takesValue: info.takesValue}
 		fs.Var(flags[name], name, "")
 	}
-	if err := fs.Parse([]string{"-noauth", "-cfgupgrade=true", "-default_inbound_enabled=false", "-port", ":1"}); err == nil {
+	if err := fs.Parse([]string{"-noauth", "-plugin", "./plugins", "-cfgupgrade=true", "-default_inbound_enabled=false", "-port", ":1"}); err == nil {
 		t.Fatal("expected an error for the undefined -port")
 	}
-	for _, name := range []string{"noauth", "cfgupgrade", "default_inbound_enabled"} {
+	for _, name := range []string{"noauth", "plugin", "cfgupgrade", "default_inbound_enabled"} {
 		if !flags[name].set {
 			t.Errorf("-%s was not recorded", name)
 		}

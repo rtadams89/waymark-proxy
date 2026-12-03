@@ -180,29 +180,6 @@
                         </div>
                     </div>
 
-                    <!-- Plugins Group -->
-                    <div class="menugroup-container">
-                        <div class="menugroup-header" onclick="toggleMenuGroup('plugins')">
-                            <img class="menugroup-icon theme-icon-light" src="img/icons/plugin_black.svg" alt="Plugins">
-                            <img class="menugroup-icon theme-icon-dark" src="img/icons/plugin_white.svg" alt="Plugins">
-                            <span>Plugins</span>
-                            <i class="chevron down icon menugroup-chevron" id="chevron-plugins"></i>
-                        </div>
-                        <div class="menugroup-items" id="group-plugins">
-                            <a class="item" tag="plugins" tab_group="plugins">
-                                <i class="simplistic puzzle piece icon"></i> Installed Plugins
-                            </a>
-                            <a class="item" tag="appstore" tab_group="plugins">
-                                <i class="simplistic shopping bag icon"></i> Plugin Store
-                            </a>
-                            <!-- Plugins that add their own pages -->
-                            <cx id="pluginMenu">
-                                <a class="item" style="pointer-events: none; user-select: none; opacity: 0.6;">
-                                    <i class="green circle check icon"></i> No Plugins Installed
-                                </a>
-                            </cx>
-                        </div>
-                    </div>
 
                 </div>
             </div>
@@ -249,12 +226,6 @@
                 <!-- Web Server -->
                 <div id="webserv" class="functiontab" target="webserv.html"></div>
 
-                <!-- App Store -->
-                <div id="appstore" class="functiontab" target="appstore.html"></div>
-
-                <!-- Plugins -->
-                <div id="plugins" class="functiontab" target="plugins.html"></div>
-
                 <!-- Up Time Monitor -->
                 <div id="utm" class="functiontab" target="uptime.html"></div>
 
@@ -276,9 +247,6 @@
                 <div id="utils" class="functiontab" target="utils.html"></div>
                 <div id="account" class="functiontab" target="account.html"></div>
                 <div id="about" class="functiontab" target="about.html"></div>
-
-                <!-- Plugin Context Menu -->
-                <div id="pluginContextWindow" class="functiontab" target="plugincontext.html"></div>
 
 
                 </div>
@@ -316,15 +284,6 @@
 
         <br><br>
         <script>
-           /*
-               Plugin Manager State: actions for the plugin manager to run after the
-               plugin list is initiated
-           */
-            var plugin_manager_state = {
-                initated: false, //Whether the plugin manager has been initiated
-                initCallback: undefined, //Callback to be called when the plugin manager is initiated
-                listUpdateCallback:  undefined //Callback to be called when the plugin list is updated
-            }
 
 
             /*
@@ -372,31 +331,7 @@
 
                 if (window.location.hash.length > 1){
                     let tabID = window.location.hash.substr(1);
-                    if (tabID.startsWith("{")) {
-                        tabID = decodeURIComponent(tabID);
-                        //Plugin context window
-                        try {
-                            let parsedData = JSON.parse(tabID);
-                            tabID = parsedData.tabID;
-                            
-                            if (tabID == "pluginContextWindow"){
-                                let pluginID = parsedData.pluginID;
-                                if (pluginID == undefined){
-                                    return;
-                                }
-                                if (!openPluginTabByID(pluginID)){
-                                    //Let the plugin manager to load the plugin list first
-                                    plugin_manager_state.initCallback = function(){
-                                        let pid = pluginID;
-                                        openPluginTabByID(pid);
-                                    }
-                                }
-                               
-                            }
-                        } catch (e) {
-                            console.error("Invalid JSON data:", e);
-                        }
-                    }else if (TAB_ALIASES[tabID] != undefined){
+                    if (TAB_ALIASES[tabID] != undefined){
                         //Bookmark to a page that was merged into another one
                         openTabById(tabID);
                     }else if (getTabButtonById(tabID) != undefined){
@@ -422,17 +357,6 @@
                 //Initialize all table that is sortable
                 $('table').tablesort();
             });
-
-            //Function to open a plugin tab by its plugin id
-            function openPluginTabByID(pluginID, tabID="pluginContextWindow"){
-                let button = $("#pluginMenu").find(`[pluginid="${pluginID}"]`);
-                if (button.length == 0){
-                    return false;
-                }
-                openTabById(tabID, button);
-                loadPluginUIContextIfAvailable();
-                return true;
-            }
 
             function logout() {
                 $.get("/api/auth/logout", function(response) {
@@ -460,10 +384,6 @@
                     });
 
                     $("#trafficFlowDiagram")[0].contentWindow.document.body.classList.remove("darkTheme");
-
-                    if ($("#pluginContextLoader").is(":visible")){
-                        $("#pluginContextLoader")[0].contentWindow.setDarkTheme(false);
-                    }
                 }else{
                     setDarkTheme(true);
                     //Check if the snippet iframe is opened. If yes, set the dark theme to the iframe
@@ -476,9 +396,6 @@
                         }
                     })
                     $("#trafficFlowDiagram")[0].contentWindow.document.body.classList.add("darkTheme");
-                    if ($("#pluginContextLoader").is(":visible")){
-                        $("#pluginContextLoader")[0].contentWindow.setDarkTheme(true);
-                    }
                 }
             }
 
@@ -542,17 +459,7 @@
                 });
                 $('html,body').animate({scrollTop: 0}, 'fast');
 
-                if (tabID == "pluginContextWindow"){
-                    let statePayload = {
-                        tabID: tabID,
-                        pluginID: $(targetBtn).attr("pluginid")
-                    }
-
-                    window.location.hash = JSON.stringify(statePayload);
-                    loadPluginUIContextIfAvailable();
-                }else{
-                    window.location.hash = tabID;
-                }
+                window.location.hash = tabID;
 
                 var tabLabel = $(targetBtn).clone().children('i').remove().end().text().trim();
                 document.title = 'Waymark' + (tabLabel ? ' | ' + tabLabel : '');
@@ -777,7 +684,7 @@
             })();
 
             function expandGroupContaining(tabID, groupHint) {
-                //Plugin pages are added to the menu after load, so they pass their group directly
+                //groupHint: the tab button's tab_group
                 var groupId = groupHint || TAB_TO_GROUP[tabID];
                 if (!groupId) return;
                 var states = getMenuGroupStates();

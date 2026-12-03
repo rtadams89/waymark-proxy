@@ -23,7 +23,6 @@ import (
 	"github.com/rtadams89/waymark-proxy/mod/mdns"
 	"github.com/rtadams89/waymark-proxy/mod/netstat"
 	"github.com/rtadams89/waymark-proxy/mod/pathrule"
-	"github.com/rtadams89/waymark-proxy/mod/plugins"
 	"github.com/rtadams89/waymark-proxy/mod/statistic"
 	"github.com/rtadams89/waymark-proxy/mod/statistic/analytic"
 	"github.com/rtadams89/waymark-proxy/mod/tlscert"
@@ -34,7 +33,7 @@ import (
 const (
 	/* Build Constants */
 	SYSTEM_NAME    = "Waymark"
-	SYSTEM_VERSION = "3.3.5" // plugin host version
+	SYSTEM_VERSION = "3.3.5" // reported in mDNS, the User-Agent and x-proxy-by
 
 	/* System Constants */
 	WEBSERV_DEFAULT_PORT         = 5487
@@ -95,7 +94,6 @@ var (
 	path_uuid      = flag.String("uuid", "./sys.uuid", "sys.uuid file path")
 	path_logFile   = flag.String("log", "./log", "Log folder path")
 	path_webserver = flag.String("webroot", "./www", "Static web server root folder. Only allow change in start paramters")
-	path_plugin    = flag.String("plugin", "./plugins", "Plugin folder path")
 
 	/* Maintaince & Development Function Flags */
 	geoDbUpdate       = flag.Bool("update_geoip", false, "Download the latest GeoIP data and exit")
@@ -120,7 +118,6 @@ var (
 	CONF_ACCESS_RULE           string // legacy access rules, converted to ACLs
 	CONF_ACL                   string // ACLs and objects
 	CONF_PATH_RULE             string
-	CONF_PLUGIN_GROUPS         string
 	CONF_GEODB_PATH            string
 	CONF_LOG_CONFIG            string
 	CONF_TRUSTED_PROXIES       string
@@ -151,13 +148,9 @@ var (
 	acmeAutoRenewer    *acme.AutoRenewer
 	staticWebServer    *webserv.WebServer
 	loadBalancer       *loadbalance.RouteManager
-	pluginManager      *plugins.Manager
-
-	pluginApiKeyManager *auth.APIKeyManager
-
-	forwardAuthRouter *forward.AuthRouter
-	oauth2Router      *oauth2.OAuth2Router
-	zorxAuthRouter    *zorxauth.AuthRouter
+	forwardAuthRouter  *forward.AuthRouter
+	oauth2Router       *oauth2.OAuth2Router
+	zorxAuthRouter     *zorxauth.AuthRouter
 
 	AnalyticLoader   *analytic.DataLoader
 	SystemWideLogger *logger.Logger

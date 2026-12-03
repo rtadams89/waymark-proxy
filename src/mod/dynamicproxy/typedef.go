@@ -24,7 +24,6 @@ import (
 	"github.com/rtadams89/waymark-proxy/mod/geodb"
 	"github.com/rtadams89/waymark-proxy/mod/healthcheck"
 	"github.com/rtadams89/waymark-proxy/mod/info/logger"
-	"github.com/rtadams89/waymark-proxy/mod/plugins"
 	"github.com/rtadams89/waymark-proxy/mod/statistic"
 	"github.com/rtadams89/waymark-proxy/mod/tlscert"
 )
@@ -65,7 +64,6 @@ type RouterOption struct {
 	StatisticCollector *statistic.Collector      //Statistic collector for storing stats on incoming visitors
 	WebDirectory       string                    //The static web server directory containing the templates folder
 	LoadBalancer       *loadbalance.RouteManager //Load balancer that handle load balancing of proxy target
-	PluginManager      *plugins.Manager          //Plugin manager for handling plugin routing
 
 	/* Passive health monitoring, called after each proxied request (may be nil) */
 	UpstreamResultObserver func(ruleID string, upstreamAddr string, statusCode int, err error) `json:"-"` // not serializable

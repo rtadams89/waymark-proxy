@@ -283,34 +283,6 @@ func RegisterStaticWebServerAPIs(authRouter *auth.RouterDef) {
 	authRouter.HandleFunc("/api/webserv/webdav/setCustomCredentials", staticWebServer.HandleSetCustomCredentials)
 }
 
-func RegisterPluginAPIs(authRouter *auth.RouterDef) {
-	authRouter.HandleFunc("/api/plugins/list", pluginManager.HandleListPlugins)
-	authRouter.HandleFunc("/api/plugins/enable", pluginManager.HandleEnablePlugin)
-	authRouter.HandleFunc("/api/plugins/disable", pluginManager.HandleDisablePlugin)
-	authRouter.HandleFunc("/api/plugins/rebuild", pluginManager.HandleRebuildPlugin)
-	authRouter.HandleFunc("/api/plugins/icon", pluginManager.HandleLoadPluginIcon)
-	authRouter.HandleFunc("/api/plugins/info", pluginManager.HandlePluginInfo)
-
-	authRouter.HandleFunc("/api/plugins/groups/list", pluginManager.HandleListPluginGroups)
-	authRouter.HandleFunc("/api/plugins/groups/add", pluginManager.HandleAddPluginToGroup)
-	authRouter.HandleFunc("/api/plugins/groups/remove", pluginManager.HandleRemovePluginFromGroup)
-	authRouter.HandleFunc("/api/plugins/groups/deleteTag", pluginManager.HandleRemovePluginGroup)
-
-	authRouter.HandleFunc("/api/plugins/store/list", pluginManager.HandleListDownloadablePlugins)
-	authRouter.HandleFunc("/api/plugins/store/resync", pluginManager.HandleResyncPluginList)
-	authRouter.HandleFunc("/api/plugins/store/install", pluginManager.HandleInstallPlugin)
-	authRouter.HandleFunc("/api/plugins/store/uninstall", pluginManager.HandleUninstallPlugin)
-	authRouter.HandleFunc("/api/plugins/store/checkUpdates", pluginManager.HandleCheckPluginUpdates)
-	authRouter.HandleFunc("/api/plugins/store/update", pluginManager.HandleUpdatePlugin)
-	authRouter.HandleFunc("/api/plugins/store/sources", pluginManager.HandleListStoreSources)
-	authRouter.HandleFunc("/api/plugins/store/sources/add", pluginManager.HandleAddStoreSource)
-	authRouter.HandleFunc("/api/plugins/store/sources/remove", pluginManager.HandleRemoveStoreSource)
-
-	// Developer options
-	authRouter.HandleFunc("/api/plugins/developer/enableAutoReload", pluginManager.HandleEnableHotReload)
-	authRouter.HandleFunc("/api/plugins/developer/setAutoReloadInterval", pluginManager.HandleSetHotReloadInterval)
-}
-
 func RegisterAuthAPIs(targetMux *http.ServeMux) {
 	targetMux.HandleFunc("/api/auth/login", authAgent.HandleLogin)
 	targetMux.HandleFunc("/api/auth/logout", authAgent.HandleLogout)
@@ -413,7 +385,6 @@ func initAPIs(targetMux *http.ServeMux) {
 	RegisterMDNSAPIs(authRouter)
 	RegisterACMEAndAutoRenewerAPIs(authRouter)
 	RegisterStaticWebServerAPIs(authRouter)
-	RegisterPluginAPIs(authRouter)
 
 	targetMux.HandleFunc("/api/info/x", HandleHostInfo)
 	authRouter.HandleFunc("/api/info/geoip", HandleGeoIpLookup)

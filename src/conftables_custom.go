@@ -25,7 +25,6 @@ var confFileTables = []struct {
 	{"redirect", "redirect_options.json", 0640},     // redirection rule matching options
 	{"webserv", "webserv.json", 0600},               // static web server and WebDAV (holds the WebDAV password hash)
 	{customUITable, "ui.json", 0640},                // status page panels
-	{"plugins", "plugins.json", 0640},               // plugins turned on and store sources (this node only)
 	{"oauth2", "sso/oauth2.json", 0600},             // OAuth2 / OIDC provider (holds the client secret)
 	{"auth_sso_forward", "sso/forward.json", 0640},  // forward auth server
 	{"zorxauth", "sso/zorxauth/options.json", 0640}, // Waymark Auth gateway options

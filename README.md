@@ -141,7 +141,7 @@ Traefik and Caddy are excellent when your configuration lives in files or contai
 - **Maintenance mode** per rule: visitors get a "Down for maintenance" page (HTTP 503 with `Retry-After`) with your message.
 - **A status dashboard** with panels you can show, hide, move and resize (saved for every browser and synced across HA nodes), including destination health, cache hit rate and memory, the HA cluster and each node's traffic and resource use.
 - **GeoIP lookups can be turned off**, saving about 170 MB of memory when you don't use country rules.
-- **Also included:** redirects, virtual directories, custom headers, a static web server with WebDAV, and plugins with a plugin store.
+- **Also included:** redirects, virtual directories, custom headers, and a static web server with WebDAV.
 
 **Security**
 - Passwords (admin accounts, Waymark Auth users, basic auth and WebDAV) are stored with bcrypt.
@@ -322,7 +322,7 @@ Waymark itself can only write to its own folder, `/var/lib/waymark/ha`. Because 
 - After a failover, make changes on the new active node. They are copied to the old one when it returns as standby.
 - **Make active** (on the HA page's cluster table) moves the floating IPs to a healthy standby. The active node reports itself unhealthy for a few seconds so keepalived hands over, then becomes the standby. It needs configuration sync on, and can be started from either node. With "prefer the higher-priority node" on, a higher-priority node takes the floating IPs back about 30 seconds later.
 - Only the active node renews certificates automatically.
-- Not synced (kept per node): the host UUID (`sys.uuid`), statistics, log files, traffic captures, the Geo-IP database, plugins, static web server files and live SSO sessions.
+- Not synced (kept per node): the host UUID (`sys.uuid`), statistics, log files, traffic captures, the Geo-IP database, static web server files and live SSO sessions.
 - HTTP proxying listens on all addresses, so every floating IP works on whichever node holds it. A Layer 4 proxy rule that listens on one specific floating IP can only start on the node holding that address, unless every node has `net.ipv4.ip_nonlocal_bind=1` (`echo 'net.ipv4.ip_nonlocal_bind=1' | sudo tee /etc/sysctl.d/90-waymark-ha.conf && sudo sysctl --system`). The HA page warns when this applies.
 - Logs: `journalctl -u waymark-ha-apply` for applying settings, `journalctl -u keepalived` for VRRP.
 
@@ -419,7 +419,6 @@ Waymark keeps everything in its working directory (`/opt/waymark` above):
 | `conf/listener.json` | Listening port, TLS, HTTP/2, QUIC, timeouts, port 80 and development mode |
 | `conf/system.json` | Geo-IP lookups on or off, asset cache memory limit |
 | `conf/acme_prefs.json`, `conf/redirect_options.json`, `conf/webserv.json`, `conf/ui.json` | Preferred certificate authority, redirect matching options, static web server and WebDAV (readable only by Waymark's user), status page panels |
-| `conf/plugins.json` | Plugins turned on and plugin store sources (each HA node keeps its own) |
 | `conf/admin_console.json` | This machine's address and DNS name for the admin console rule when HA is off (each node keeps its own) |
 | `conf/ha.json` | HA cluster settings, including the cluster key (readable only by Waymark's user) |
 | `conf/sso/` | SSO settings: `oauth2.json` (readable only by Waymark's user), `forward.json`, and Waymark Auth's `options.json`, group policies and branding in `zorxauth/` |
@@ -431,7 +430,6 @@ Waymark keeps everything in its working directory (`/opt/waymark` above):
 | `.rolling-update.json` | The last rolling update of an HA cluster and its steps (on the node that ran it) |
 | `www/` | Static web server files and custom error page templates |
 | `captures/` | Traffic capture files (readable only by Waymark's user, deleted after 24 hours) |
-| `plugins/` | Installed plugins |
 
 Back up `conf/` and `sys.db`, or use **System Backup & Restore** under **System > Settings**. HA nodes also have `/var/lib/waymark/ha` (the keepalived settings, role and sync state); it is recreated from the configuration if lost.
 

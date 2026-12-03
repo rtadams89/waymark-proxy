@@ -9,28 +9,38 @@ import (
 	"sort"
 )
 
-// removedFlag accepts -name, -name=true and -name=false.
-type removedFlag struct{ set bool }
+// removedFlag accepts -name, -name=true and -name=false, or -name value
+// when takesValue is set.
+type removedFlag struct {
+	set        bool
+	takesValue bool
+}
 
 func (f *removedFlag) String() string   { return "" }
-func (f *removedFlag) IsBoolFlag() bool { return true }
+func (f *removedFlag) IsBoolFlag() bool { return !f.takesValue }
 func (f *removedFlag) Set(string) error { f.set = true; return nil }
 
-// removedFlagNotes: flag name -> note for the log
-var removedFlagNotes = map[string]string{
-	"noauth":                  "sign-in to the admin console is always on",
-	"reset_ac":                "use -set-admin-password, which sets a password without deleting the admin accounts",
-	"default_inbound_enabled": "the proxy always starts",
-	"cfgupgrade":              "it did nothing",
+type removedFlagInfo struct {
+	version    string // the Waymark version that removed it
+	note       string // shown in the log
+	takesValue bool
+}
+
+var removedFlagNotes = map[string]removedFlagInfo{
+	"noauth":                  {"3.0.0", "sign-in to the admin console is always on", false},
+	"reset_ac":                {"3.0.0", "use -set-admin-password, which sets a password without deleting the admin accounts", false},
+	"default_inbound_enabled": {"3.0.0", "the proxy always starts", false},
+	"cfgupgrade":              {"3.0.0", "it did nothing", false},
+	"plugin":                  {"3.8.0", "plugins were removed", true},
 }
 
 var removedFlags = map[string]*removedFlag{}
 
 func init() {
-	for name := range removedFlagNotes {
-		f := &removedFlag{}
+	for name, info := range removedFlagNotes {
+		f := &removedFlag{takesValue: info.takesValue}
 		removedFlags[name] = f
-		flag.Var(f, name, "Removed in Waymark 3.0.0 and ignored: "+removedFlagNotes[name])
+		flag.Var(f, name, "Removed in Waymark "+info.version+" and ignored: "+info.note)
 	}
 }
 
@@ -44,7 +54,8 @@ func removedFlagWarnings() []string {
 	sort.Strings(names)
 	warnings := []string{}
 	for _, name := range names {
-		warnings = append(warnings, "Warning: -"+name+" was removed in Waymark 3.0.0 and is ignored ("+removedFlagNotes[name]+"). Remove it from the service's ExecStart.")
+		info := removedFlagNotes[name]
+		warnings = append(warnings, "Warning: -"+name+" was removed in Waymark "+info.version+" and is ignored ("+info.note+"). Remove it from the service's ExecStart.")
 	}
 	return warnings
 }

@@ -62,7 +62,6 @@ func main() {
 	CONF_ACCESS_RULE = CONF_FOLDER + "/access"
 	CONF_ACL = CONF_FOLDER + "/acl"
 	CONF_PATH_RULE = CONF_FOLDER + "/rules/pathrules"
-	CONF_PLUGIN_GROUPS = CONF_FOLDER + "/plugin_groups.json"
 	CONF_GEODB_PATH = CONF_FOLDER + "/geodb"
 	CONF_LOG_CONFIG = CONF_FOLDER + "/log_conf.json"
 	ACME_AUTORENEW_CONFIG_PATH = CONF_FOLDER + "/acme_conf.json"
@@ -109,7 +108,6 @@ func main() {
 	nodeUUID = string(uuidBytes)
 
 	webminPanelMux = http.NewServeMux()
-	pluginAPIMux := http.NewServeMux()
 	// Refuses cross-origin requests that change something (no cookie is set)
 	csrfMiddleware = csrf.Protect([]byte(nodeUUID))
 	csrfMiddleware = haWithReadOnly(csrfMiddleware)
@@ -124,10 +122,8 @@ func main() {
 	initTrafficCapture()
 
 	initAPIs(webminPanelMux)
-	initRestAPI(pluginAPIMux)
 
 	entryMux := http.NewServeMux()
-	entryMux.Handle("/plugin/", pluginAPIMux)
 	entryMux.Handle("/", csrfMiddleware(webminPanelMux)) // requires a CSRF token
 
 	go func() {

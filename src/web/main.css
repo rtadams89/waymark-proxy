@@ -400,18 +400,6 @@ body.darkTheme .menugroup-header:hover {
     color: rgba(255, 255, 255, 0.65);
 }
 
-#pluginMenu .item{
-    margin-right: 0px;
-    margin-left: 0px;
-    padding-top: 0.6em;
-    padding-bottom: 0.6em;
-}
-
-#pluginContextWindow{
-    border-radius: 0.6em;
-    overflow: hidden;
-}
-
 body.darkTheme .menudivider{
     border-bottom: 1px solid rgba(255,255,255,.15) !important;
     border-top: 1px solid rgba(34,36,38,.1) !important;

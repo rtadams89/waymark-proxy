@@ -34,20 +34,6 @@ func FSHandler(handler http.Handler) http.Handler {
 			return
 		}
 
-		//For Plugin Routing
-		if strings.HasPrefix(r.URL.Path, "/plugin.ui/") {
-			//Extract the plugin ID from the request path
-			parts := strings.Split(r.URL.Path, "/")
-			if len(parts) > 2 {
-				//There is always a prefix slash, so [2] is the plugin ID
-				pluginID := parts[2]
-				pluginManager.HandlePluginUI(pluginID, w, r)
-			} else {
-				http.Error(w, "Invalid Usage", http.StatusInternalServerError)
-			}
-			return
-		}
-
 		//Authenticated
 		if isHTMLFilePath(r.URL.Path) {
 			handleInjectHTML(w, r, r.URL.Path)

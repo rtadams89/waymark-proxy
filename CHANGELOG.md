@@ -9,6 +9,16 @@ This file lists Waymark Proxy's changes.
 - **MAJOR** (2.0.0): changes that need action when upgrading.
 - The version lives in `src/version_custom.go` (`PRODUCT_VERSION`). Release tags are `v<version>` (`v1.0.0`); CI refuses a tag that doesn't match the version built into the binary.
 
+## 3.8.0
+
+**Removed**
+- The plugin system: installed plugins, the plugin store and its sources, plugin pages in the admin console, plugin traffic routing, the plugin API (`/plugin/` with plugin API keys) and plugin events. The Plugins menu group is gone.
+- `-plugin` is accepted, ignored and logged at startup; remove it from the service's ExecStart.
+- Waymark no longer creates or reads the `plugins/` folder, `conf/plugins.json` or `conf/plugin_groups.json`; they can be deleted.
+
+**Changes**
+- The admin console's security headers (Content-Security-Policy, X-Frame-Options, Referrer-Policy) apply to every page; plugin pages were the exception.
+
 ## 3.7.0
 
 **Removed**

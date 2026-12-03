@@ -50,11 +50,10 @@ var SyncConfEntries = []string{
 	"rules",                // path rules
 	"sso",                  // SSO provider settings
 	"acme_conf.json",       // certificate auto renewal settings
-	"plugin_groups.json",   // plugin tag groups
 	"trusted_proxies.json", // trusted proxy addresses
 	"log_conf.json",        // log rotation settings
 	"log_outputs.json",     // log file and syslog outputs
-	// Settings files (plugins.json stays per node)
+	// Settings files
 	"listener.json",         // listening port, TLS and HTTP options
 	"system.json",           // Geo-IP lookups, asset cache memory limit
 	"acme_prefs.json",       // preferred certificate authority
@@ -65,8 +64,8 @@ var SyncConfEntries = []string{
 }
 
 // SyncTables are the database tables copied from the active node.
-// Statistics, dashboard counters, the Geo-IP updater state, plugin state
-// and live SSO sessions stay per node.
+// Statistics, dashboard counters, the Geo-IP updater state and live SSO
+// sessions stay per node.
 var SyncTables = []string{
 	"auth", "acme", "acme_dns_profiles", "zorxauth_users", "custom_fork",
 }

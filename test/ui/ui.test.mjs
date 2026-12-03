@@ -131,7 +131,7 @@ async function main() {
 
     const TABS = ["status", "httprp", "rules", "redirectset", "setroot", "access", "aclobjects", "trustproxy", "sso",
         "cert", "acme", "dnscreds", "utm", "stats", "logs", "capture", "globalsettings", "ha", "webserv",
-        "logsettings", "syslogs", "utils", "account", "about", "plugins", "appstore"];
+        "logsettings", "syslogs", "utils", "account", "about"];
 
     await test("every page opens without errors and with nothing unsaved", async () => {
         for (const t of TABS) {

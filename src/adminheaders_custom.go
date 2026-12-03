@@ -4,7 +4,6 @@ package main
 
 import (
 	"net/http"
-	"strings"
 )
 
 const adminCSP = "default-src 'self'; " +
@@ -19,17 +18,14 @@ const adminCSP = "default-src 'self'; " +
 	"base-uri 'self'; " +
 	"object-src 'none'"
 
-// adminSecurityHeaders sets nosniff on every response and the other headers
-// outside /plugin.ui/.
+// adminSecurityHeaders sets the security headers on every response.
 func adminSecurityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("X-Content-Type-Options", "nosniff")
-		if !strings.HasPrefix(r.URL.Path, "/plugin.ui/") {
-			h.Set("Content-Security-Policy", adminCSP)
-			h.Set("X-Frame-Options", "SAMEORIGIN")
-			h.Set("Referrer-Policy", "same-origin")
-		}
+		h.Set("Content-Security-Policy", adminCSP)
+		h.Set("X-Frame-Options", "SAMEORIGIN")
+		h.Set("Referrer-Policy", "same-origin")
 		next.ServeHTTP(w, r)
 	})
 }

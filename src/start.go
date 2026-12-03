@@ -1,24 +1,20 @@
 package main
 
 import (
-	"fmt"
 	"log"
 	"net/http"
-	"net/netip"
 	"os"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/rtadams89/waymark-proxy/mod/auth/sso/oauth2"
-	"github.com/rtadams89/waymark-proxy/mod/eventsystem"
 
 	"github.com/rtadams89/waymark-proxy/mod/access"
 	"github.com/rtadams89/waymark-proxy/mod/acme"
 	"github.com/rtadams89/waymark-proxy/mod/auth"
 	"github.com/rtadams89/waymark-proxy/mod/auth/sso/forward"
 	"github.com/rtadams89/waymark-proxy/mod/auth/sso/zorxauth"
-	csrf "github.com/rtadams89/waymark-proxy/mod/csrfcompat" // stdlib CrossOriginProtection
 	"github.com/rtadams89/waymark-proxy/mod/database"
 	"github.com/rtadams89/waymark-proxy/mod/dynamicproxy/loadbalance"
 	"github.com/rtadams89/waymark-proxy/mod/dynamicproxy/redirection"
@@ -30,8 +26,6 @@ import (
 	"github.com/rtadams89/waymark-proxy/mod/mdns"
 	"github.com/rtadams89/waymark-proxy/mod/netstat"
 	"github.com/rtadams89/waymark-proxy/mod/pathrule"
-	"github.com/rtadams89/waymark-proxy/mod/plugins"
-	"github.com/rtadams89/waymark-proxy/mod/plugins/zoraxy_plugin"
 	"github.com/rtadams89/waymark-proxy/mod/statistic"
 	"github.com/rtadams89/waymark-proxy/mod/statistic/analytic"
 	"github.com/rtadams89/waymark-proxy/mod/tlscert"
@@ -117,8 +111,6 @@ func startupSequence() {
 		http.Redirect(w, r, "/login.html", http.StatusTemporaryRedirect)
 	})
 	initAdminSetupCode()
-
-	pluginApiKeyManager = auth.NewAPIKeyManager()
 
 	//Create a TLS certificate manager
 	tlsCertManager, err = tlscert.NewManager(CONF_CERT_STORE, SystemWideLogger)
@@ -309,74 +301,6 @@ func startupSequence() {
 	if err != nil {
 		log.Fatal(err)
 	}
-
-	/*
-		Plugin Manager
-	*/
-	pluginFolder := *path_plugin
-	pluginFolder = strings.TrimSuffix(pluginFolder, "/")
-
-	adminPort := 8000
-	adminAddrPort, err := netip.ParseAddrPort(*webUIPort)
-
-	if err != nil {
-		// check for ":<port>" parameter
-		webUIPortNoPrefix, hadPrefix := strings.CutPrefix(*webUIPort, ":")
-		if hadPrefix {
-			adminAddrPort, err = netip.ParseAddrPort("0.0.0.0:" + webUIPortNoPrefix)
-		}
-	}
-
-	if err == nil && adminAddrPort.IsValid() && adminAddrPort.Port() > 0 {
-		adminPort = int(adminAddrPort.Port())
-	} else {
-		SystemWideLogger.PrintAndLog("plugin-manager", fmt.Sprintf("Could not set port for plugin communication (webUI/-port); fallback to default port '%d'", adminPort), err)
-	}
-
-	pluginManager = plugins.NewPluginManager(&plugins.ManagerOptions{
-		PluginDir:          pluginFolder,
-		Database:           sysdb,
-		Logger:             SystemWideLogger,
-		PluginGroupsConfig: CONF_PLUGIN_GROUPS,
-		APIKeyManager:      pluginApiKeyManager,
-		AdminPort:          adminPort,
-		CSRFTokenGen: func(r *http.Request) string {
-			return csrf.Token(r)
-		},
-		SystemConst: &zoraxy_plugin.RuntimeConstantValue{
-			ZoraxyVersion:    SYSTEM_VERSION,
-			ZoraxyUUID:       nodeUUID,
-			DevelopmentBuild: *development_build,
-		},
-		/* Plugin Store URLs */
-		PluginStoreURLs: []string{
-			"https://raw.githubusercontent.com/aroz-online/zoraxy-official-plugins/refs/heads/main/directories/index2.json",
-		},
-		/* Developer Options */
-		EnableHotReload:   *development_build, //Default to true if development build
-		HotReloadInterval: 5,                  //seconds
-	})
-
-	/*
-		Event Manager
-	*/
-	eventsystem.InitEventSystem(SystemWideLogger)
-
-	//Sync latest plugin list from the plugin store
-	go func() {
-		err = pluginManager.UpdateDownloadablePluginList()
-		if err != nil {
-			SystemWideLogger.PrintAndLog("plugin-manager", "Failed to sync plugin list from plugin store", err)
-		} else {
-			SystemWideLogger.PrintAndLog("plugin-manager", "Plugin list synced from plugin store", nil)
-		}
-	}()
-
-	err = pluginManager.LoadPluginsFromDisk()
-	if err != nil {
-		SystemWideLogger.PrintAndLog("plugin-manager", "Failed to load plugins", err)
-	}
-
 }
 
 /* Finalize Startup Sequence */
@@ -443,11 +367,6 @@ func ShutdownSeq() {
 	if zorxAuthRouter != nil {
 		SystemWideLogger.Println("Shutting down Waymark Auth Router")
 		zorxAuthRouter.Close()
-	}
-
-	SystemWideLogger.Println("Shutting down plugin manager")
-	if pluginManager != nil {
-		pluginManager.Close()
 	}
 
 	SystemWideLogger.Println("Cleaning up tmp files")

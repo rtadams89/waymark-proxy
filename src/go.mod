@@ -3,7 +3,6 @@ module github.com/rtadams89/waymark-proxy
 go 1.26.0
 
 require (
-	github.com/armon/go-radix v1.0.0
 	github.com/c0va23/go-proxyprotocol v0.9.1
 	github.com/go-acme/lego/v5 v5.5.2
 	github.com/go-webauthn/webauthn v0.17.4

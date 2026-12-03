@@ -13,7 +13,7 @@ import (
 /*
 	Request handling order: special routing rules (e.g. ACME), redirects,
 	host rules (ACL, rate limit, CAPTCHA, authentication,
-	plugins, virtual directories, proxy), then the default site.
+	virtual directories, proxy), then the default site.
 */
 
 func (h *ProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -66,10 +66,6 @@ func (h *ProxyHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 		respWritten := handleAuthProviderRouting(sep, w, r, h)
 		if respWritten {
-			return
-		}
-
-		if h.Parent.Option.PluginManager != nil && h.Parent.Option.PluginManager.HandleRoute(w, r, sep.Tags, h.Parent.GetClientIPForEndpoint(r, sep)) {
 			return
 		}
 

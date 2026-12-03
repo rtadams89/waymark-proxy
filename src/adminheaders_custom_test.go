@@ -25,9 +25,10 @@ func TestAdminSecurityHeaders(t *testing.T) {
 		t.Errorf("missing headers: %v", rec.Header())
 	}
 
+	// Every path gets the same headers
 	rec = httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest("GET", "/plugin.ui/abc/", nil))
-	if rec.Header().Get("Content-Security-Policy") != "" || rec.Header().Get("X-Content-Type-Options") != "nosniff" {
-		t.Errorf("plugin page headers: %v", rec.Header())
+	if rec.Header().Get("Content-Security-Policy") != csp || rec.Header().Get("X-Frame-Options") != "SAMEORIGIN" {
+		t.Errorf("headers on /plugin.ui/: %v", rec.Header())
 	}
 }

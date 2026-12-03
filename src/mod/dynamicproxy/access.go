@@ -10,9 +10,7 @@ import (
 	"net/http"
 
 	"github.com/rtadams89/waymark-proxy/mod/access"
-	"github.com/rtadams89/waymark-proxy/mod/eventsystem"
 	"github.com/rtadams89/waymark-proxy/mod/netutils"
-	"github.com/rtadams89/waymark-proxy/mod/plugins/zoraxy_plugin/events"
 )
 
 // StatusDropped is the status logged for a dropped request.
@@ -33,15 +31,6 @@ func (router *Router) accessRefused(w http.ResponseWriter, r *http.Request, sep 
 	if d.Action == access.ActionAllow {
 		return false
 	}
-
-	eventsystem.Publisher.Emit(&events.BlacklistedIPBlockedEvent{
-		IP:           clientIP,
-		Comment:      "ACL " + d.RuleLabel() + " (" + d.Action + ")",
-		RequestedURL: r.URL.String(),
-		Hostname:     r.Host,
-		UserAgent:    r.Header.Get("User-Agent"),
-		Method:       r.Method,
-	})
 
 	if d.Action == access.ActionDrop {
 		router.logRequest(r, false, StatusDropped, "acl-drop "+d.RuleLabel(), r.Host, "", sep)

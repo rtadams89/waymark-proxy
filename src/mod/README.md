@@ -126,18 +126,6 @@ This directory contains all the modular components that make up the Waymark reve
 - Provides update download and installation
 - Includes rollback capabilities
 
-### plugins
-**Purpose**: Plugin system for extensibility
-- Manages plugin loading and lifecycle
-- Provides plugin development framework
-- Supports dynamic plugin installation
-
-### eventsystem
-**Purpose**: Event system for inter-module communication
-- Implements publish-subscribe pattern
-- Enables loose coupling between modules
-- Provides event-driven architecture
-
 ### info
 **Purpose**: Information and logging utilities
 - Centralized logging system

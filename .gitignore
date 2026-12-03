@@ -39,10 +39,6 @@ src/waymark
 src/waymark-proxy
 src/log/
 
-# plugins
-example/plugins/ztnc/ztnc.db
-example/plugins/ztnc/authtoken.secret
-example/plugins/ztnc/ztnc.db.lock
 .idea
 conf
 log
@@ -52,7 +48,6 @@ www/html/index.html
 *.exe
 /src/dist
 
-/src/plugins
 .DS_Store
 /build
 src/waymark.exe~

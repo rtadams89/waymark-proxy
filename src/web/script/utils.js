@@ -42,7 +42,7 @@ function jsArg(value) {
 }
 
 // safeHref returns an escaped link target, or "#" for anything but http(s)
-// and mailto links (e.g. a javascript: URL from plugin metadata)
+// and mailto links
 function safeHref(url) {
     url = String(url == undefined ? "" : url).trim();
     return /^(https?:\/\/|mailto:)/i.test(url) ? htmlEscape(url) : "#";
