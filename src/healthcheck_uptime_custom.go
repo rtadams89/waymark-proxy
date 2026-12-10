@@ -181,8 +181,8 @@ func (f *uptimeFeed) record(info uptimeFeedTarget, t healthcheck.Target, last he
 	return rec
 }
 
-// customForkTable is the sys.db table for the sticky-session key and the
-// asset cache's daily counters.
+// customForkTable is the sys.db table for the sticky-session key, the
+// certificate key type and the asset cache's daily counters.
 const customForkTable = "custom_fork"
 
 // defaultActiveHealthCheck returns the health check for new rules: HTTP GET

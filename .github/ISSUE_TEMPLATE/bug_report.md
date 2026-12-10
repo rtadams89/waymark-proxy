@@ -23,20 +23,19 @@ A clear and concise description of what you expected to happen.
 **Screenshots**
 If applicable, add screenshots to help explain your problem.
 
-**Browser (if it is a bug appears on the UI section of the system):**
+**Browser (for bugs in the web UI):**
  - OS: [e.g. iOS]
  - Browser [e.g. chrome, safari]
  - Version [e.g. 22]
 
-**Host Environment (please complete following information, DO NOT REMOVE ANY FIELD(S)):**
--  Arch: [e.g. arm64]
- - Device: [e.g. Bananapi R2 PRO]
- - OS: [e.g. Armbian]
- - Version [e.g.  23.02 Bullseye ]
- - Waymark Proxy version [e.g. 1.0.0] (shown in the footer, or `waymark -version`)
+**Host Environment (please complete all fields)**
+- Arch: [e.g. amd64]
+- OS and version: [e.g. Debian 13]
+- Single node or HA: [single / HA]
+- Waymark Proxy version: [e.g. 3.11.2] (shown in the footer, or `waymark -version`)
 
 **Supplementary links**
-If your issue is related to a particular open source project, paste the link here.
+If the issue involves a particular application behind Waymark, link to it here.
 
 **Additional context**
 Add any other context about the problem here.

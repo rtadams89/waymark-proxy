@@ -1,283 +1,49 @@
-# CAPTCHA Gating
+# CAPTCHA
 
-This document describes the CAPTCHA gating feature.
+A CAPTCHA on an HTTP proxy rule makes visitors solve a challenge before the request is proxied. Waymark supports Cloudflare Turnstile and Google reCAPTCHA v2 (checkbox) and v3 (invisible, scored).
 
-## Overview
-
-The CAPTCHA gating feature allows you to protect your endpoints with CAPTCHA challenges, similar to Cloudflare Turnstile. Users must solve a CAPTCHA before they can access protected endpoints. This feature supports both Cloudflare Turnstile and Google reCAPTCHA (v2 and v3).
+## Setting it up
 
-## Features
+1. Create a site with the provider and copy its site key and secret key:
+   - **Cloudflare Turnstile:** Cloudflare dashboard > Turnstile > Add site.
+   - **Google reCAPTCHA:** <https://www.google.com/recaptcha/admin>, choosing v2 ("I'm not a robot" checkbox) or v3.
+2. In Waymark, open the proxy rule's editor, go to **Security** and turn on **Require CAPTCHA Challenge**.
+3. Choose the provider, enter the site key and secret key, and set:
+   - **Session duration** (seconds, default 3600): how long a visitor who solved the challenge is let through.
+   - **Protected Path Prefixes** (optional): one prefix per line (commas and semicolons also work), such as `/login` or `/api`. Empty protects the whole site.
+   - For reCAPTCHA: the version, and for v3 the **Minimum Score** (0.0 to 1.0, default 0.5; higher is stricter).
+4. Save the rule.
 
-- **Per-endpoint configuration**: Just like rate limiting, CAPTCHA can be enabled/disabled per endpoint
-- **Multiple provider support**:
-  - Cloudflare Turnstile
-  - Google reCAPTCHA v2 (checkbox)
-  - Google reCAPTCHA v3 (invisible with score)
-- **Session management**: Validated users receive a session cookie (configurable duration)
-- **Exception rules**: Exclude specific paths or IP ranges from CAPTCHA challenges
-- **Modern UI**: Responsive CAPTCHA challenge pages with gradient backgrounds
+The site's host names must be allowed in the provider's site settings.
 
-## Configuration
+## How it works
 
-### Per-Endpoint Settings
+For a request to a rule with a CAPTCHA:
 
-When adding or editing a proxy endpoint, you can configure CAPTCHA with the following parameters:
+1. The rule's ACL, firewall (WAF) and rate limit are checked first.
+2. A request outside the protected paths, or from a visitor with a valid session, goes on to authentication (basic auth or SSO) and the destination.
+3. Otherwise Waymark answers 403 with the challenge page. The page posts the provider's token to `/.waymark/captcha/verify` on the same host; Waymark checks it with the provider (`challenges.cloudflare.com` or `www.google.com`) and, if it passes, sets the session cookie and the page reloads.
 
-| Parameter | Type | Description |
-|-----------|------|-------------|
-| `captcha` | boolean | Enable/disable CAPTCHA for this endpoint |
-| `captchaProvider` | integer | Provider type: `0` = Cloudflare Turnstile, `1` = Google reCAPTCHA |
-| `captchaSiteKey` | string | Site key (public key) from your CAPTCHA provider |
-| `captchaSecretKey` | string | Secret key (private key) from your CAPTCHA provider |
-| `captchaSessionDuration` | integer | Session duration in seconds (default: 3600) |
-| `captchaRecaptchaVersion` | string | For Google: "v2" or "v3" (default: "v2") |
-| `captchaRecaptchaScore` | float | For Google reCAPTCHA v3: minimum score 0.0-1.0 (default: 0.5) |
+The session cookie is `waymark_captcha_session`: a random 32-byte ID, `HttpOnly`, `SameSite=Lax`, and `Secure` on HTTPS. Sessions are kept in memory on each node, so they end when Waymark restarts or an HA failover moves the site to another node; visitors then solve the challenge again.
 
-### Example API Call
+The client address sent to the provider follows the rule's trusted proxy setting (**Access > Trusted Proxies**): behind a CDN or another proxy, set that up so the provider sees the real client.
 
-```bash
-curl -X POST http://localhost:8000/api/proxy/edit \
-  -d "rootname=example.com" \
-  -d "captcha=true" \
-  -d "captchaProvider=0" \
-  -d "captchaSiteKey=YOUR_SITE_KEY" \
-  -d "captchaSecretKey=YOUR_SECRET_KEY" \
-  -d "captchaSessionDuration=7200"
-```
+Challenges are written to the access log with status 403 and the reason `captcha-required`.
 
-### Configuration Storage
+## Your own challenge pages
 
-CAPTCHA configuration is stored in the proxy endpoint configuration files (`.config` files in `conf/http_proxy/`). The configuration is persisted as part of the `ProxyEndpoint` struct in JSON format.
+Put an HTML file in the `templates` folder of Waymark's web root (default `./www/templates/`) to replace the built-in page:
 
-## How It Works
+| Provider | File |
+|---|---|
+| Cloudflare Turnstile | `captcha_cloudflare.html` |
+| reCAPTCHA v2 | `captcha_recaptcha_v2.html` |
+| reCAPTCHA v3 | `captcha_recaptcha_v3.html` |
 
-### Request Flow
+The file is a Go HTML template with `{{.Domain}}`, `{{.SiteKey}}` and `{{.VerifyPath}}`. Start from the built-in pages in `src/mod/dynamicproxy/captcha/`.
 
-1. **Request arrives** at protected endpoint
-2. **Check exceptions**: If path or IP matches exception rules → allow
-3. **Check session cookie**: If valid session exists → allow
-4. **Serve CAPTCHA challenge**: Display CAPTCHA page
-5. **User solves CAPTCHA**
-6. **Verification**: Submit token to provider API
-7. **Create session**: On success, set cookie and allow access
-8. **Redirect**: User is redirected to original destination
+## Notes
 
-### Middleware Chain Order
-
-The CAPTCHA middleware is positioned in the request chain as follows:
-
-1. Access Control (blacklist/whitelist)
-2. **Rate Limiting**
-3. **CAPTCHA Gating** ← Inserted here
-4. Authentication (Basic Auth / SSO)
-5. Proxy to upstream
-
-This ensures CAPTCHA verification happens after rate limiting but before authentication.
-
-## CAPTCHA Exception Rules
-
-You can exclude certain paths or IP addresses from CAPTCHA challenges:
-
-### Exception Types
-
-1. **Path-based exceptions**: Match by path prefix
-   ```json
-   {
-     "RuleType": 0,
-     "PathPrefix": "/api/v1/"
-   }
-   ```
-
-2. **IP-based exceptions**: Match by IP or CIDR range
-   ```json
-   {
-     "RuleType": 1,
-     "CIDR": "192.168.1.0/24"
-   }
-   ```
-
-   The client IP is resolved with the access rule of the host, the same way as
-   for blacklists, whitelists and rate limiting. Forwarding headers such as
-   `X-Real-IP`, `CF-Connecting-IP` or `X-Forwarded-For` are only honored when
-   **Enable Trusted Proxy Gating** is turned on for that access rule and the
-   connection comes from a trusted proxy. Otherwise the connection address is
-   used. If Waymark runs behind a CDN or another reverse proxy, enable trusted
-   proxy gating so IP-based exceptions match the real client address.
-
-### Use Cases
-
-- Exclude API endpoints from CAPTCHA
-- Whitelist internal IP ranges
-- Skip CAPTCHA for specific paths (e.g., `/health`, `/metrics`)
-
-## Session Management
-
-### Session Store
-
-The CAPTCHA session store (`CaptchaSessionStore`) is a global component that:
-- Stores session IDs with expiration times
-- Uses `sync.Map` for thread-safe concurrent access
-- Automatically cleans up expired sessions every 5 minutes
-
-### Session Cookies
-
-When a user successfully completes a CAPTCHA:
-- A random 64-character session ID is generated
-- A cookie named `waymark_captcha_session` is set
-- Cookie attributes:
-  - `HttpOnly`: Yes (prevents JavaScript access)
-  - `Secure`: Yes if TLS is enabled
-  - `SameSite`: Lax
-  - `MaxAge`: Configurable (default 1 hour)
-
-## Provider Setup
-
-### Cloudflare Turnstile
-
-1. Sign up at https://dash.cloudflare.com/
-2. Navigate to Turnstile section
-3. Create a new site
-4. Copy the **Site Key** and **Secret Key**
-5. Configure in Waymark with `captchaProvider=0`
-
-### Google reCAPTCHA v2
-
-1. Visit https://www.google.com/recaptcha/admin
-2. Register a new site
-3. Select reCAPTCHA v2 (checkbox)
-4. Copy the **Site Key** and **Secret Key**
-5. Configure in Waymark with:
-   - `captchaProvider=1`
-   - `captchaRecaptchaVersion=v2`
-
-### Google reCAPTCHA v3
-
-1. Visit https://www.google.com/recaptcha/admin
-2. Register a new site
-3. Select reCAPTCHA v3
-4. Copy the **Site Key** and **Secret Key**
-5. Configure in Waymark with:
-   - `captchaProvider=1`
-   - `captchaRecaptchaVersion=v3`
-   - `captchaRecaptchaScore=0.5` (adjust as needed)
-
-## Code Structure
-
-### New Files
-
-- `src/mod/dynamicproxy/captcha.go`: Core CAPTCHA verification and session management logic
-
-### Modified Files
-
-- `src/mod/dynamicproxy/typedef.go`:
-  - Added `CaptchaConfig`, `CaptchaProvider`, `CaptchaExceptionRule` types
-  - Added `RequireCaptcha` and `CaptchaConfig` fields to `ProxyEndpoint`
-  - Added `captchaSessionStore` field to `Router`
-
-- `src/mod/dynamicproxy/dynamicproxy.go`:
-  - Initialize `CaptchaSessionStore` in `NewDynamicProxy()`
-  - Added CAPTCHA middleware to port 80 HTTP handler
-
-- `src/mod/dynamicproxy/Server.go`:
-  - Added CAPTCHA middleware to main request chain
-
-- `src/reverseproxy.go`:
-  - Added CAPTCHA parameter parsing in `ReverseProxyHandleAddEndpoint()`
-  - Added CAPTCHA parameter parsing in `ReverseProxyHandleEditEndpoint()`
-  - Added CAPTCHA configuration to endpoint creation
-
-### Key Functions
-
-- `handleCaptchaRouting()`: Main middleware function
-- `handleCaptchaVerification()`: Process CAPTCHA token verification
-- `serveCaptchaChallenge()`: Render CAPTCHA challenge page
-- `VerifyCloudflareToken()`: Verify Cloudflare Turnstile token
-- `VerifyGoogleRecaptchaToken()`: Verify Google reCAPTCHA token
-- `CheckCaptchaException()`: Check if request matches exception rules
-
-## Security Considerations
-
-1. **Secret Key Protection**: Store CAPTCHA secret keys securely. They are stored in config files - ensure proper file permissions.
-
-2. **Session Security**: Session IDs are cryptographically random (32 bytes from `crypto/rand`).
-
-3. **Cookie Security**: Cookies use HttpOnly and Secure flags when TLS is enabled.
-
-4. **Rate Limiting**: CAPTCHA works in conjunction with rate limiting, not as a replacement.
-
-5. **Score Thresholds**: For reCAPTCHA v3, adjust the score threshold based on your traffic patterns (0.5 is a good starting point).
-
-## Logging
-
-CAPTCHA-related events are logged with the following identifiers:
-- `captcha-required`: User was served a CAPTCHA challenge (403 status)
-
-## Testing
-
-### Manual Testing Steps
-
-1. **Enable CAPTCHA on an endpoint**
-2. **Access the endpoint** → Should show CAPTCHA challenge
-3. **Complete CAPTCHA** → Should create session and allow access
-4. **Access again** → Should bypass CAPTCHA (session valid)
-5. **Wait for session expiry** → Should show CAPTCHA again
-
-### Test with curl
-
-```bash
-# First request - should return CAPTCHA HTML
-curl -i http://your-domain.com/
-
-# After solving CAPTCHA in browser, copy session cookie
-# Second request with session cookie - should proxy normally
-curl -i -H "Cookie: waymark_captcha_session=YOUR_SESSION_ID" http://your-domain.com/
-```
-
-## API Endpoints
-
-The following API endpoints support CAPTCHA configuration:
-
-- `POST /api/proxy/add`: Add new endpoint with CAPTCHA
-- `POST /api/proxy/edit`: Edit existing endpoint CAPTCHA settings
-
-## Future Enhancements
-
-Potential improvements for future versions:
-
-1. **Web UI Integration**: Add CAPTCHA settings to the web-based admin panel
-2. **Additional Providers**: Support for hCaptcha, FriendlyCaptcha
-3. **Exception Rule Management API**: Dedicated endpoints for managing exception rules
-4. **Analytics**: Track CAPTCHA solve rates and bot detection statistics
-5. **Custom Challenge Pages**: Allow custom HTML templates for CAPTCHA pages
-6. **Distributed Sessions**: Support for session sharing across multiple Waymark instances
-
-## Troubleshooting
-
-### CAPTCHA not showing
-
-- Check that `RequireCaptcha` is `true` in endpoint configuration
-- Verify `CaptchaConfig` is not `nil`
-- Check logs for any errors
-
-### Verification failures
-
-- Verify Site Key and Secret Key are correct
-- Check network connectivity to CAPTCHA provider APIs
-- Ensure client IP detection is working correctly
-
-### Session not persisting
-
-- Check cookie settings in browser
-- Verify session duration configuration
-- Ensure cookies are not being blocked by browser settings
-
-## Credits
-
-Implemented following the existing architecture patterns:
-- Rate limiting implementation for reference
-- Basic authentication exception rules for exception handling pattern
-- Access control for IP filtering patterns
-
----
-
-For questions or issues, please file a GitHub issue at https://github.com/rtadams89/waymark-proxy/issues
+- Waymark needs outbound HTTPS to the provider to check tokens. If the provider can't be reached, the challenge can't be passed.
+- The secret key is stored in the rule's file in `conf/proxy/`, which only Waymark's user can read, and copied to standby nodes with the rest of the configuration.
+- CAPTCHA works alongside rate limiting, not instead of it: a visitor with a valid session is no longer challenged.

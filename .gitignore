@@ -22,15 +22,12 @@ src/*.test
 src/*.prof
 
 src/sys.db
-src/src/sys.db.lock
+src/sys.db.lock
 src/conf/*
 src/ReverseProxy_*_*
 src/certs/*
 src/rules/*
 src/README.md
-src/mod/acme/test/stackoverflow.pem
-/tools/dns_challenge_update/code-gen/acmedns
-/tools/dns_challenge_update/code-gen/lego
 src/tmp/localhost.key
 src/tmp/localhost.pem
 src/www/html/index.html

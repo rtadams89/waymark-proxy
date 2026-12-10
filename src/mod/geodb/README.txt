@@ -1,8 +1,12 @@
-The data source for geoip is licensed under CC0
-If you want to build your own version of geodb with updated whitelist,
-you can go to this repo and get the "GeoFeed + Whois + ASN" version of 
-both the IPV4 and IPV6 mapping (the one without -num)
+The built-in GeoIP database (geoipv4.csv and geoipv6.csv) is the
+"geo-whois-asn-country" dataset of ip-location-db, licensed under CC0:
+https://github.com/sapics/ip-location-db
 
-https://github.com/sapics/ip-location-db/tree/main/geolite2-country
+To replace these files with a newer copy, download
+geo-whois-asn-country-ipv4.csv and geo-whois-asn-country-ipv6.csv from
+https://cdn.jsdelivr.net/npm/@ip-location-db/geo-whois-asn-country/
+and rename them to geoipv4.csv and geoipv6.csv.
 
-And rename it to "gepipv4.csv" and "gepipv6.csv"
+A running Waymark can download the same files itself (System > Settings,
+Update Now or weekly updates); they are saved in conf/geodb/ and used
+instead of the built-in copy.

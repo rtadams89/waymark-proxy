@@ -125,6 +125,7 @@ Traefik and Caddy are excellent when your configuration lives in files or contai
 - **Lock-out protection:** when you use the admin console through Waymark's proxy, a change that would deny your own address on it is refused.
 - **Trusted proxies:** per proxy rule, use the client address forwarded by a CDN or load balancer in front of Waymark for ACLs, rate limiting and logs.
 - **SSO and authentication:** OAuth2/OpenID Connect, forward auth (Authelia, Authentik and similar) and the built-in Waymark Auth with users, groups and passkeys, plus basic auth per rule.
+- **CAPTCHA** per HTTP rule (rule editor, **Security**): Cloudflare Turnstile or Google reCAPTCHA v2 or v3, for the whole site or chosen paths. See [CAPTCHA_FEATURE.md](CAPTCHA_FEATURE.md).
 - **Web application firewall** (**Access > Firewall (WAF)**): the OWASP Core Rule Set inspects requests for SQL injection, cross-site scripting, path traversal and other attacks, per rule in Detect or Block mode, with an events page, exclusions made from an event, a Status page panel and alerts in the system log and syslog. See [Web application firewall](#web-application-firewall).
 
 **Certificates**
@@ -132,7 +133,7 @@ Traefik and Caddy are excellent when your configuration lives in files or contai
 - **Installed Certificates** lists each certificate's host names, source (ACME, uploaded or self-signed by Waymark), expiry, key, renewal state and the host names it serves; a certificate's details show its chain, serial and fingerprint. Uploads are checked before they are saved: the key must match the certificate, expired certificates are refused, the chain is put in order, and missing intermediates or untrusted chains are pointed out. PEM files (separate or one bundle), pasted PEM text and PFX/PKCS#12 files are accepted.
 - The rule editor's TLS page shows the certificate each host name gets, and warns when none covers it.
 - **Certificate key type** (**Certificates > TLS Settings**): ECDSA P-384 (the default), RSA 2048, RSA 3072 or RSA 4096, for new and renewed ACME certificates and the self-signed certificates Waymark creates. The certificate list shows each certificate's key and flags ECDSA P-256 keys, including CAs in the chain, which Chrome stops trusting on March 15, 2027.
-- **Post-quantum key exchange:** TLS 1.3 connections use hybrid X25519MLKEM768 with clients that offer it (current Chrome, Edge and Firefox), and P-384 and X25519 with others.
+- **Post-quantum key exchange:** TLS 1.3 connections use the hybrid X25519MLKEM768 with clients that offer it (current Chrome, Edge and Firefox), and X25519 or P-256, P-384 or P-521 with others (Go's defaults).
 - **DNS credential sets** for DNS challenges: save a provider token once and use it for any number of certificates.
 - **TLS profiles** after Mozilla's guidelines (**Certificates > TLS Settings**): Modern (TLS 1.3 only), Intermediate (TLS 1.2 limited to forward-secret AEAD cipher suites; the default for new installs), Compatible (Go's default suites, including CBC) or Legacy (adds TLS 1.0 and 1.1). **Exceptions** give clients from chosen addresses, networks, countries or ACL objects a different profile, and failed handshakes are logged with the reason.
 - After adding a proxy rule, Waymark offers to get its certificate through the same ACME tool.
@@ -163,7 +164,7 @@ See [CHANGELOG.md](CHANGELOG.md) for what changed in each release.
 - Linux on x86-64 (`linux/amd64`). Releases are built and tested for Debian 13; other systemd-based distributions should work. Other platforms can be [built from source](#building-from-source).
 - systemd (the instructions below use it, and HA needs it).
 - Ports 80 and 443 free for the proxy, and a port for the admin UI (8000 by default).
-- Optional: outbound HTTPS to `api.github.com` and `github.com` for update checks and updates from the web interface.
+- Optional: outbound HTTPS to `api.github.com` and `github.com` for update checks and updates from the web interface, and to `cdn.jsdelivr.net` for GeoIP database updates (**System > Settings**).
 - For high availability: [see below](#high-availability-optional).
 
 ## Install
@@ -269,7 +270,7 @@ With HA, do this on the active node; the other nodes copy the admin accounts fro
 This example publishes an app running at `http://10.0.0.20:8080` as `https://app.example.com`.
 
 1. **Point DNS at Waymark.** Create an `A` record for `app.example.com` with Waymark's IP address (the floating IP if you run HA).
-2. **Check that the proxy is running.** On **Status**, the banner should say *Online* and *listening on port 443*. Port 80 is served too and redirects to HTTPS.
+2. **Check that the proxy is running.** **Status** shows a warning at the top when the HTTP proxy is not running (for example because another program uses port 443). Port 80 is served too and redirects to HTTPS.
 3. **Set up certificates.** Open **Certificates > ACME and Auto-Renew**, enter an email address and turn on automatic renewal. Then click **Open ACME Tool** and request a certificate for `app.example.com`:
    - **HTTP challenge**: works when the name is reachable from the internet on port 80.
    - **DNS challenge**: also works for internal-only names. Pick your DNS provider and save its API token as a credential set (**Certificates > DNS Credentials**) so other certificates can reuse it.
@@ -282,7 +283,7 @@ This example publishes an app running at `http://10.0.0.20:8080` as `https://app
 5. **Open `https://app.example.com`.** The rule now appears under **Proxy > Proxy Rules**. Edit it there to add more destinations for load balancing, adjust health checks, turn on static file caching, choose an ACL or SSO, or put it into maintenance mode.
 
 Tips:
-- For an app that uses HTTPS itself, turn on **Proxy Target require TLS Connection** (and **Ignore TLS/SSL Verification Error** if it has a self-signed certificate).
+- For an app that uses HTTPS itself, turn on **Destination requires TLS**. If it has a self-signed or internal certificate, pin it or add its CA in the destination editor (**Read the destination's certificate** shows what it sends); **Ignore TLS/SSL Verification Error** turns checking off.
 - For HTTPS destinations you can choose, per destination server (**Destinations > Edit Destinations**, edit the destination), which name the certificate is checked against and sent as SNI:
   - **Automatic**: the "Host" header override if set, otherwise the destination's address. For an IP address, the host name the client asked for.
   - **Destination server name**: the host name or IP address in the destination address, for a destination with its own certificate.
@@ -417,7 +418,7 @@ When a release changes the HA integration (the changelog says so, and the HA pag
 
 ## Building from source
 
-Requires Go 1.26 or later.
+Requires Go 1.26.9 or later (an older Go 1.26 downloads it automatically unless `GOTOOLCHAIN=local` is set).
 
 ```bash
 git clone https://github.com/rtadams89/waymark-proxy.git
@@ -436,7 +437,7 @@ Waymark keeps everything in its working directory (`/opt/waymark` above):
 
 | Path | Contents |
 |---|---|
-| `conf/` | Proxy rules, certificates and keys, log settings (`log_conf.json`, `log_outputs.json`) and other configuration files, including the settings files below |
+| `conf/` | Proxy rules (`proxy/`, readable only by Waymark's user), certificates and keys, log settings (`log_conf.json`, `log_outputs.json`) and other configuration files, including the settings files below |
 | `conf/acl/` | ACLs (one file each) and their objects (`objects.json`) |
 | `conf/listener.json` | Listening port, TLS, HTTP/2, QUIC, timeouts, port 80 and development mode |
 | `conf/system.json` | Geo-IP lookups on or off, asset cache memory limit |
@@ -446,7 +447,7 @@ Waymark keeps everything in its working directory (`/opt/waymark` above):
 | `conf/waf.json` | Web application firewall switch, mode of new rules and exclusions for all rules (each rule's firewall settings are in its proxy rule file) |
 | `conf/ha.json` | HA cluster settings, including the cluster key (readable only by Waymark's user) |
 | `conf/sso/` | SSO settings: `oauth2.json` (readable only by Waymark's user), `forward.json`, and Waymark Auth's `options.json`, group policies and branding in `zorxauth/` |
-| `sys.db` | Secrets and accounts (admin accounts, Waymark Auth users and passkeys, ACME accounts and EAB credentials, DNS credentials, the sticky session key) and per-node state (statistics, counters, sessions) |
+| `sys.db` | Secrets and accounts (admin accounts, Waymark Auth users and passkeys, ACME accounts and EAB credentials, DNS credentials, the sticky session key), the certificate key type, and per-node state (statistics, counters, sessions) |
 | `sys.uuid` | This host's ID, created on first start (sent to destinations in `X-Forwarded-Server`; each node has its own) |
 | `log/` | The log file (`waymark_<year>-<month>.log`) and rotated copies |
 | `waymark.prev` | The binary that ran before the last update or roll back (for **Roll back**) |

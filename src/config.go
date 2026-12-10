@@ -110,7 +110,26 @@ func SaveReverseProxyConfig(endpoint *dynamicproxy.ProxyEndpoint) error {
 		return err
 	}
 
-	return utils.WriteFileAtomic(filename, js, 0644)
+	return utils.WriteFileAtomic(filename, js, 0600)
+}
+
+// restrictProxyConfigFiles makes existing HTTP proxy rule files readable
+// only by Waymark's user.
+func restrictProxyConfigFiles() {
+	confs, _ := filepath.Glob(filepath.Join(CONF_HTTP_PROXY, "*.config"))
+	changed := 0
+	for _, f := range confs {
+		fi, err := os.Stat(f)
+		if err != nil || fi.Mode().Perm()&0077 == 0 {
+			continue
+		}
+		if os.Chmod(f, 0600) == nil {
+			changed++
+		}
+	}
+	if changed > 0 && SystemWideLogger != nil {
+		SystemWideLogger.PrintAndLog("proxy-config", fmt.Sprintf("Made %d proxy rule files readable only by Waymark's user", changed), nil)
+	}
 }
 
 func RemoveReverseProxyConfig(endpoint string) error {
@@ -333,7 +352,8 @@ func restoreZipEntry(f *zip.File, dest string) error {
 		return err
 	}
 	defer rc.Close()
-	out, err := os.Create(dest)
+	// New files are readable only by Waymark's user; existing files keep their mode
+	out, err := os.OpenFile(dest, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0600)
 	if err != nil {
 		return err
 	}

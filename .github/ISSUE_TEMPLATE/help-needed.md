@@ -8,18 +8,18 @@ assignees: ''
 ---
 
 **What happened?**
-A clear and concise description of what the problem is. Ex. I tried to create a proxy rule but it doesn't work. When I connects to my domain, I see [...]
+A clear and concise description of the problem. Ex. I created a proxy rule but it doesn't work. When I connect to my domain, I see [...]
 
-**Describe what have you tried**
-A clear and concise description of what you expect to see and what you have tried to debug it.
+**What have you tried?**
+What you expected to see, and what you have tried to find the cause.
 
 **Describe the networking setup you are using**
-Here are some example, commonly asked questions from our maintainers: 
+For example:
 - Single node or HA pair? [single / HA (active/standby)]
-- Your Waymark Proxy version? [e.g. 1.0.0]
+- Your Waymark Proxy version? [e.g. 3.11.2]
 - Are you using Cloudflare? [yes/no]
-- Are your system hosted under a NAT router? [e.g. yes, with subnet is e.g. 192.168.0.0/24 and include port forwarding config if any]
+- Is Waymark behind a NAT router? [e.g. yes, subnet 192.168.0.0/24; include any port forwarding]
 - DNS record (if any)
 
 **Additional context**
-Add any other context or screenshots about the feature request here.
+Add any other context or screenshots about the problem here.

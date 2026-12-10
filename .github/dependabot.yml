@@ -12,5 +12,5 @@ updates:
       # Check for updates to GitHub Actions every week
       interval: "weekly"
       day: "saturday"
-      timezone: "Europe/Berlin"
+      timezone: "America/Phoenix"
       time: "05:00"

@@ -9,6 +9,21 @@ This file lists Waymark Proxy's changes.
 - **MAJOR** (2.0.0): changes that need action when upgrading.
 - The version lives in `src/version_custom.go` (`PRODUCT_VERSION`). Release tags are `v<version>` (`v1.0.0`); CI refuses a tag that doesn't match the version built into the binary.
 
+## 3.11.4
+
+**Fixes**
+- HTTP proxy rule files (`conf/proxy/*.config`), which hold CAPTCHA secret keys, are saved readable only by Waymark's user. Existing files are changed at startup, and HA standby nodes get the same permissions with the next sync.
+- Restoring a backup created every configuration file readable by all users, including `ha.json`, `sso/oauth2.json` and `webserv.json`, which are otherwise readable only by Waymark's user. Restored files are now readable only by Waymark's user.
+
+## 3.11.3
+
+**Fixes**
+- The rule editor's Security page says **Waymark Auth Exceptions** instead of "ZorxAuth Exceptions".
+- Documentation brought up to date:
+  - README: the key exchange used with clients without post-quantum support, the Status page check in the quick start, the HTTPS destination tip, the Go version needed to build, the GeoIP update address, CAPTCHA, and where the certificate key type is stored.
+  - CAPTCHA_FEATURE.md rewritten for the current settings, request order, challenge page templates and sessions.
+  - Issue templates, the GeoIP data note, `start.sh` (no `sudo`), the Makefile (unused targets removed) and the Dependabot schedule's time zone.
+
 ## 3.11.2
 
 **Fixes**

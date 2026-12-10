@@ -3,21 +3,21 @@ name: ACME / DNS Challenge issue
 about: An issue related to ACME or DNS challenge feature
 title: "[ACME]"
 labels: acme
-assignees: zen8841
+assignees: ''
 
 ---
 
 **Describe the bug**
 A clear and concise description of what the issue is.
-*Reminder: UI related bug about the ACME tool or certificate tab in general should use the BUG report template instead.*
+*Reminder: UI bugs in the ACME tool or the certificate pages should use the bug report template instead.*
 
 **Request Details**
 - ACME mode: [HTTP challenge / DNS challenge]
-- CA used: [e.g. Let's Encrypted]
-- DNS provider: [e.g. Cloudflare, fill in N/A for http challenge]
+- CA used: [e.g. Let's Encrypt]
+- DNS provider: [e.g. Cloudflare, or N/A for the HTTP challenge]
 
 **Error Message**
-Copy and paste the whole error message here with code block tag (i.e. 3 x "`" before and after the code area). Replace your root domain with `example.com` but keeping any subdomain in place. 
+Paste the whole error message in a code block (three backticks before and after). Replace your root domain with `example.com`, keeping any subdomains.
 
 **To Reproduce**
 Steps to reproduce the behavior:
@@ -26,15 +26,14 @@ Steps to reproduce the behavior:
 3. Scroll down to '....'
 4. See error
 
-**Expected Common Name (CN) in certy**
-An array of domains that suppose to be in the certificate (replace the root domain with `example.com` but keeping any subdomains)
+**Expected names in the certificate**
+The domains that should be in the certificate (replace the root domain with `example.com`, keeping any subdomains).
 
 **Additional context**
 Add any other context about the problem here.
 
-** Host Environment (please complete following information, DO NOT REMOVE ANY FIELD(S)) **
-- Arch: [e.g. arm64]
-- Device: [e.g. Bananapi R2 PRO]
-- OS: [e.g. Armbian]
-- Version [e.g. 23.02 Bullseye ]
-- Waymark Proxy version [e.g. 1.0.0] (shown in the footer, or `waymark -version`)
+**Host Environment (please complete all fields)**
+- Arch: [e.g. amd64]
+- OS and version: [e.g. Debian 13]
+- Single node or HA: [single / HA]
+- Waymark Proxy version: [e.g. 3.11.2] (shown in the footer, or `waymark -version`)
