@@ -1,6 +1,7 @@
 package acme
 
 import (
+	"crypto/x509"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -29,10 +30,13 @@ type AutoRenewer struct {
 	AcmeHandler       *ACMEHandler
 	RenewerConfig     *AutoRenewConfig
 	RenewTickInterval int64
-	EarlyRenewDays    int // days before expiry to renew
+	EarlyRenewDays    int // most days before expiry to renew
 	TickerstopChan    chan bool
 	Logger            *logger.Logger
 }
+
+// CertificatesRenewed runs after the auto renewer renewed certificates.
+var CertificatesRenewed func()
 
 type ExpiredCerts struct {
 	Domains  []string
@@ -49,6 +53,7 @@ func NewAutoRenewer(config string, certFolder string, renewCheckInterval int64, 
 	if earlyRenewDays == 0 {
 		earlyRenewDays = 30
 	}
+	setEarlyRenewDays(earlyRenewDays)
 
 	if !utils.FileExists(config) {
 		os.MkdirAll(filepath.Dir(config), 0775)
@@ -84,7 +89,7 @@ func NewAutoRenewer(config string, certFolder string, renewCheckInterval int64, 
 		Logger:            logger,
 	}
 
-	thisRenewer.Logf("ACME early renew set to "+fmt.Sprint(earlyRenewDays)+" days and check interval set to "+fmt.Sprint(renewCheckInterval)+" seconds", nil)
+	thisRenewer.Logf("ACME certificates renew when a third of their lifetime is left, at most "+fmt.Sprint(earlyRenewDays)+" days before they expire, or in the CA's renewal window; checked every "+fmt.Sprint(renewCheckInterval)+" seconds", nil)
 
 	if thisRenewer.RenewerConfig.Enabled {
 		thisRenewer.StartAutoRenewTicker()
@@ -269,8 +274,8 @@ func (a *AutoRenewer) HandleACMEEmail(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// CheckAndRenewCertificates renews expired certificates in the certificate
-// folder and returns the renewed ones.
+// CheckAndRenewCertificates renews the certificates that are due (all ACME
+// certificates, or the selected ones) and returns the renewed ones.
 func (a *AutoRenewer) CheckAndRenewCertificates() ([]string, error) {
 	certFolder := a.CertFolder
 	files, err := os.ReadDir(certFolder)
@@ -280,55 +285,53 @@ func (a *AutoRenewer) CheckAndRenewCertificates() ([]string, error) {
 	}
 
 	expiredCertList := []*ExpiredCerts{}
-	if a.RenewerConfig.RenewAll {
-		for _, file := range files {
-			if filepath.Ext(file.Name()) == ".crt" || filepath.Ext(file.Name()) == ".pem" {
-				certBytes, err := os.ReadFile(filepath.Join(certFolder, file.Name()))
-				if err != nil {
-					continue
-				}
-				if CertExpireSoon(certBytes, a.EarlyRenewDays) || CertIsExpired(certBytes) {
-					DNSName, err := ExtractDomains(certBytes)
-					if err != nil {
-						// Skips certificates without DNS names
-						a.Logf("Encounted error when trying to resolve DNS name for cert "+file.Name(), err)
-						continue
-					}
-
-					expiredCertList = append(expiredCertList, &ExpiredCerts{
-						Filepath: filepath.Join(certFolder, file.Name()),
-						Domains:  DNSName,
-					})
-				}
-			}
+	for _, file := range files {
+		ext := filepath.Ext(file.Name())
+		if ext != ".pem" && ext != ".crt" {
+			continue
 		}
-	} else {
-		for _, file := range files {
-			fileName := file.Name()
-			certName := fileName[:len(fileName)-len(filepath.Ext(fileName))]
-			if contains(a.RenewerConfig.FilesToRenew, certName) {
-				certBytes, err := os.ReadFile(filepath.Join(certFolder, file.Name()))
-				if err != nil {
-					continue
-				}
-				if CertExpireSoon(certBytes, a.EarlyRenewDays) || CertIsExpired(certBytes) {
-					DNSName, err := ExtractDomains(certBytes)
-					if err != nil {
-						// Skips certificates without DNS names
-						a.Logf("Encounted error when trying to resolve DNS name for cert "+file.Name(), err)
-						continue
-					}
-
-					expiredCertList = append(expiredCertList, &ExpiredCerts{
-						Filepath: filepath.Join(certFolder, file.Name()),
-						Domains:  DNSName,
-					})
-				}
+		certName := strings.TrimSuffix(file.Name(), ext)
+		if a.RenewerConfig.RenewAll {
+			if !IsACMECertificate(certFolder, certName) {
+				continue
 			}
+		} else if !contains(a.RenewerConfig.FilesToRenew, certName) {
+			continue
 		}
+		certPath := filepath.Join(certFolder, file.Name())
+		leaf, err := readLeaf(certPath)
+		if err != nil {
+			continue
+		}
+		if info, err := LoadCertInfoJSON(filepath.Join(certFolder, certName+".json")); err == nil {
+			a.AcmeHandler.refreshARI(certName, leaf, info, a.Logf)
+		}
+		plan := PlanRenewal(certName, leaf)
+		if time.Now().Unix() < plan.DueAt {
+			continue
+		}
+		domains := certNamesOf(leaf)
+		if len(domains) == 0 {
+			a.Logf("Skipping "+file.Name()+": it has no host names", nil)
+			continue
+		}
+		a.Logf("Renewing "+certName+" ("+plan.Reason+")", nil)
+		expiredCertList = append(expiredCertList, &ExpiredCerts{Filepath: certPath, Domains: domains})
 	}
 
-	return a.renewExpiredDomains(expiredCertList)
+	renewed, err := a.renewExpiredDomains(expiredCertList)
+	if len(renewed) > 0 && CertificatesRenewed != nil {
+		CertificatesRenewed()
+	}
+	return renewed, err
+}
+
+func certNamesOf(c *x509.Certificate) []string {
+	out := append([]string{}, c.DNSNames...)
+	if len(out) == 0 && c.Subject.CommonName != "" {
+		out = append(out, c.Subject.CommonName)
+	}
+	return out
 }
 
 func (a *AutoRenewer) Close() {

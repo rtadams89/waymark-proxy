@@ -34,7 +34,9 @@ type Upstream struct {
 	//Upstream Proxy Configs
 	OriginIpOrDomain         string //Target IP address or domain name with port
 	RequireTLS               bool
-	SkipCertValidations      bool //Set to true to accept self signed certs
+	SkipCertValidations      bool   //Set to true to accept self signed certs
+	TLSTrustedCA             string `json:",omitempty"` // PEM CA certificates the destination's certificate must chain to
+	TLSPinnedSHA256          string `json:",omitempty"` // SHA-256 fingerprint the destination's certificate must have
 	SkipWebSocketOriginCheck bool
 	// Name the upstream certificate is checked against and sent as SNI:
 	// "" automatic, "upstream" or "proxyhost"

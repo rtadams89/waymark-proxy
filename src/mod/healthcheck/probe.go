@@ -8,6 +8,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"github.com/rtadams89/waymark-proxy/mod/upstreamtls"
 	"io"
 	"net"
 	"net/http"
@@ -37,7 +38,8 @@ type Upstream struct {
 	Addr          string // OriginIpOrDomain, e.g. "10.0.0.5:8080"
 	RequireTLS    bool
 	SkipTLSVerify bool
-	TLSServerName string // name the certificate is checked against (and SNI); empty = from the address or HostHeader
+	Trust         upstreamtls.Trust // a CA or pinned certificate to check with instead
+	TLSServerName string            // name the certificate is checked against (and SNI); empty = from the address or HostHeader
 }
 
 // Prober runs one active check. Replaceable in tests.
@@ -91,6 +93,7 @@ func probeHTTP(ctx context.Context, up Upstream, cfg *Config, timeout time.Durat
 	}
 	req.Header.Set("User-Agent", userAgent)
 	tlsConfig := &tls.Config{InsecureSkipVerify: up.SkipTLSVerify}
+	up.Trust.Apply(tlsConfig)
 	if cfg.HostHeader != "" {
 		req.Host = cfg.HostHeader
 		if h, _, err := net.SplitHostPort(cfg.HostHeader); err == nil {

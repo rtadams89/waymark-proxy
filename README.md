@@ -128,12 +128,15 @@ Traefik and Caddy are excellent when your configuration lives in files or contai
 - **Web application firewall** (**Access > Firewall (WAF)**): the OWASP Core Rule Set inspects requests for SQL injection, cross-site scripting, path traversal and other attacks, per rule in Detect or Block mode, with an events page, exclusions made from an event, a Status page panel and alerts in the system log and syslog. See [Web application firewall](#web-application-firewall).
 
 **Certificates**
-- ACME certificates from Let's Encrypt or another CA, with HTTP or DNS challenges and automatic renewal.
-- **Certificate key type** (**System > Settings > Advanced Settings**): ECDSA P-384 (the default), RSA 2048, RSA 3072 or RSA 4096, for new and renewed ACME certificates and the self-signed certificates Waymark creates. The certificate list shows each certificate's key and flags ECDSA P-256 keys, including CAs in the chain, which Chrome stops trusting on March 15, 2027.
+- ACME certificates from Let's Encrypt or another CA, with HTTP or DNS challenges and automatic renewal. Certificates renew when a third of their lifetime is left (at most 30 days before they expire), or earlier when the CA asks through ACME Renewal Information (ARI). Each certificate shows its next renewal and the result of the last attempt; failures also show on the Status page.
+- **Installed Certificates** lists each certificate's host names, source (ACME, uploaded or self-signed by Waymark), expiry, key, renewal state and the host names it serves; a certificate's details show its chain, serial and fingerprint. Uploads are checked before they are saved: the key must match the certificate, expired certificates are refused, the chain is put in order, and missing intermediates or untrusted chains are pointed out. PEM files (separate or one bundle), pasted PEM text and PFX/PKCS#12 files are accepted.
+- The rule editor's TLS page shows the certificate each host name gets, and warns when none covers it.
+- **Certificate key type** (**Certificates > TLS Settings**): ECDSA P-384 (the default), RSA 2048, RSA 3072 or RSA 4096, for new and renewed ACME certificates and the self-signed certificates Waymark creates. The certificate list shows each certificate's key and flags ECDSA P-256 keys, including CAs in the chain, which Chrome stops trusting on March 15, 2027.
 - **Post-quantum key exchange:** TLS 1.3 connections use hybrid X25519MLKEM768 with clients that offer it (current Chrome, Edge and Firefox), and P-384 and X25519 with others.
 - **DNS credential sets** for DNS challenges: save a provider token once and use it for any number of certificates.
-- **TLS profiles** after Mozilla's guidelines (**System > Settings > Advanced Settings**): Modern (TLS 1.3 only), Intermediate (TLS 1.2 limited to forward-secret AEAD cipher suites; the default for new installs), Compatible (Go's default suites, including CBC) or Legacy (adds TLS 1.0 and 1.1). **Exceptions** give clients from chosen addresses, networks, countries or ACL objects a different profile, and failed handshakes are logged with the reason.
+- **TLS profiles** after Mozilla's guidelines (**Certificates > TLS Settings**): Modern (TLS 1.3 only), Intermediate (TLS 1.2 limited to forward-secret AEAD cipher suites; the default for new installs), Compatible (Go's default suites, including CBC) or Legacy (adds TLS 1.0 and 1.1). **Exceptions** give clients from chosen addresses, networks, countries or ACL objects a different profile, and failed handshakes are logged with the reason.
 - After adding a proxy rule, Waymark offers to get its certificate through the same ACME tool.
+- **Destinations with their own certificates:** besides the system's CAs, a destination's certificate can be checked against a CA you paste in (such as an internal CA) or pinned by its SHA-256 fingerprint, instead of turning verification off. **Read the destination's certificate** in the destination editor shows what it sends.
 
 **Static file caching**
 - Per-rule in-memory caching of static files (CSS, JS, images, fonts, media). Honours the destination's `Cache-Control` and `Expires`, revalidates expired files, supports `Vary`, shares one memory limit, and has per-rule statistics and a purge button.
@@ -437,6 +440,7 @@ Waymark keeps everything in its working directory (`/opt/waymark` above):
 | `conf/acl/` | ACLs (one file each) and their objects (`objects.json`) |
 | `conf/listener.json` | Listening port, TLS, HTTP/2, QUIC, timeouts, port 80 and development mode |
 | `conf/system.json` | Geo-IP lookups on or off, asset cache memory limit |
+| `conf/acme_renewals.json` | Each ACME certificate's last renewal attempt and the CA's renewal window (each node keeps its own) |
 | `conf/acme_prefs.json`, `conf/redirect_options.json`, `conf/webserv.json`, `conf/ui.json` | Preferred certificate authority, redirect matching options, static web server and WebDAV (readable only by Waymark's user), status page panels |
 | `conf/admin_console.json` | This machine's address and DNS name for the admin console rule when HA is off (each node keeps its own) |
 | `conf/waf.json` | Web application firewall switch, mode of new rules and exclusions for all rules (each rule's firewall settings are in its proxy rule file) |

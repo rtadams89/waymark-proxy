@@ -49,6 +49,7 @@ func RegisterHTTPProxyAPIs(authRouter *auth.RouterDef) {
 	authRouter.HandleFunc("/api/proxy/upstream/list", ReverseProxyUpstreamList)
 	authRouter.HandleFunc("/api/proxy/upstream/add", ReverseProxyUpstreamAdd)
 	authRouter.HandleFunc("/api/proxy/upstream/update", ReverseProxyUpstreamUpdate)
+	authRouter.HandleFunc("/api/proxy/upstream/peekCert", HandleUpstreamPeekCert)
 	authRouter.HandleFunc("/api/proxy/upstream/remove", ReverseProxyUpstreamDelete)
 	authRouter.HandleFunc("/api/proxy/healthcheck/get", HandleHealthCheckGet)
 	authRouter.HandleFunc("/api/proxy/healthcheck/set", HandleHealthCheckSet)
@@ -118,12 +119,11 @@ func RegisterTLSAPIs(authRouter *auth.RouterDef) {
 
 	//Certificate store functions
 	authRouter.HandleFunc("/api/cert/setDefault", tlsCertManager.SetCertAsDefault)
-	authRouter.HandleFunc("/api/cert/getCommonName", tlsCertManager.HandleGetCertCommonName)
-	authRouter.HandleFunc("/api/cert/upload", tlsCertManager.HandleCertUpload)
+	authRouter.HandleFunc("/api/cert/import", tlsCertManager.HandleCertImport)
 	authRouter.HandleFunc("/api/cert/download", tlsCertManager.HandleCertDownload)
 	authRouter.HandleFunc("/api/cert/list", tlsCertManager.HandleListCertificate)
+	authRouter.HandleFunc("/api/cert/overview", tlsCertManager.HandleCertOverview)
 	authRouter.HandleFunc("/api/cert/listdomains", tlsCertManager.HandleListDomains)
-	authRouter.HandleFunc("/api/cert/checkDefault", tlsCertManager.HandleDefaultCertCheck)
 	authRouter.HandleFunc("/api/cert/delete", tlsCertManager.HandleCertRemove)
 	authRouter.HandleFunc("/api/cert/selfsign", tlsCertManager.HandleSelfSignCertGenerate)
 }

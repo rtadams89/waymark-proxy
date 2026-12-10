@@ -4,6 +4,7 @@ import (
 	"log"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -119,6 +120,7 @@ func startupSequence() {
 	if err != nil {
 		panic(err)
 	}
+	tlsCertManager.UsedBy = certUsage
 
 	//Create a redirection rule table
 	db.NewTable("redirect")
@@ -292,6 +294,8 @@ func startupSequence() {
 	//Create a table just to store acme related preferences
 	sysdb.NewTable("acmepref")
 	acmeHandler = initACME()
+	acme.SetRenewalStatusFile(filepath.Join(CONF_FOLDER, "acme_renewals.json"))
+	acme.CertificatesRenewed = func() { tlsCertManager.UpdateLoadedCertList() }
 	acmeAutoRenewer, err = acme.NewAutoRenewer(
 		ACME_AUTORENEW_CONFIG_PATH,
 		CONF_CERT_STORE,

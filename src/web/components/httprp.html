@@ -539,6 +539,7 @@
                                     <tr>
                                         <th>Hostname</th>
                                         <th class="no-sort">Resolve to Certificate</th>
+                                        <th class="no-sort">Served Certificate</th>
                                     </tr>
                                 </thead>
                                 <tbody>
@@ -1280,6 +1281,26 @@
         next(0);
     }
 
+    // What a client asking for the host name gets, and whether it is valid
+    function servedCertificateStatus(info){
+        if (!info){
+            return "";
+        }
+        if (info.error){
+            return `<span style="color:#db2828;"><i class="exclamation triangle icon"></i>${htmlEscape(info.error)}</span>`;
+        }
+        let name = info.generated ? "Waymark's self-signed localhost certificate" : htmlEscape(info.cert);
+        let expires = new Date(info.notAfter * 1000).toLocaleDateString();
+        if (!info.covers){
+            return `<span style="color:#db2828;"><i class="exclamation triangle icon"></i>${name}: does not cover this name, browsers warn</span><br><small><a href="#" onclick="closeHttpRuleEditor(); openTabById('cert'); return false;">Get or add a certificate</a></small>`;
+        }
+        if (info.remainingDays < 0){
+            return `<span style="color:#db2828;"><i class="exclamation triangle icon"></i>${name}: expired ${htmlEscape(expires)}</span>`;
+        }
+        let color = info.remainingDays < 14 ? "#f2711c" : "#21ba45";
+        return `<span style="color:${color};"><i class="check icon"></i>${name}</span><br><small>Expires ${htmlEscape(expires)} (${info.remainingDays} days)</small>`;
+    }
+
     function updateTlsResolveList(uuid){
         let editor = $("#httprpEditModalWrapper");
         httprpEditorLoadStart();
@@ -1297,19 +1318,14 @@
                 let primaryDomain = data.domain;
                 let aliasDomains = data.alias_domains || [];
                 let certMap = data.domain_key_pair;
+                let certInfo = data.domain_info || {};
 
-                // Add primary domain entry
-                resolveList.append(`
-                    <tr>
-                        <td>${htmlEscape(primaryDomain)}</td>
-                        <td class="certificateDropdown" domain="${htmlEscape(primaryDomain)}">${htmlEscape(certMap[primaryDomain] || "Fallback Certificate")}</td>
-                    </tr>
-                `);
-                aliasDomains.forEach(alias => {
+                [primaryDomain].concat(aliasDomains).forEach(host => {
                     resolveList.append(`
                         <tr>
-                            <td>${htmlEscape(alias)}</td>
-                            <td class="certificateDropdown" domain="${htmlEscape(alias)}">${htmlEscape(certMap[alias] || "Fallback Certificate")}</td>
+                            <td>${htmlEscape(host)}</td>
+                            <td class="certificateDropdown" domain="${htmlEscape(host)}">${htmlEscape(certMap[host] || "Fallback Certificate")}</td>
+                            <td>${servedCertificateStatus(certInfo[host])}</td>
                         </tr>
                     `);
                 });

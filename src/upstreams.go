@@ -180,6 +180,15 @@ func ReverseProxyUpstreamUpdate(w http.ResponseWriter, r *http.Request) {
 		utils.SendErrorResponse(w, "unknown certificate name check")
 		return
 	}
+	trust, err := newUpstream.Trust().Normalize()
+	if err != nil {
+		utils.SendErrorResponse(w, err.Error())
+		return
+	}
+	newUpstream.TLSTrustedCA, newUpstream.TLSPinnedSHA256 = trust.CA, trust.Pin
+	if !trust.IsZero() {
+		newUpstream.SkipCertValidations = false
+	}
 
 	//Replace the old upstream with the new one
 	err = targetEndpoint.RemoveUpstreamOrigin(originIP)

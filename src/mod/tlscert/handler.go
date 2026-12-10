@@ -4,17 +4,13 @@ import (
 	"crypto/x509"
 	"encoding/json"
 	"encoding/pem"
-	"fmt"
-	"io"
 	"mime"
 	"net/http"
 	"os"
 	"path/filepath"
 	"sort"
 	"strings"
-	"time"
 
-	"github.com/rtadams89/waymark-proxy/mod/acme"
 	"github.com/rtadams89/waymark-proxy/mod/utils"
 )
 
@@ -83,8 +79,15 @@ func (m *Manager) HandleCertDownload(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// Set the selected certificate as the default / fallback certificate
+// SetCertAsDefault makes certname the fallback certificate, or with
+// clear=true removes the fallback.
 func (m *Manager) SetCertAsDefault(w http.ResponseWriter, r *http.Request) {
+	if clear, _ := utils.PostBool(r, "clear"); clear {
+		m.FallbackCert = ""
+		m.saveFallbackConfig()
+		utils.SendOK(w)
+		return
+	}
 	certname, err := utils.PostPara(r, "certname")
 	if err != nil {
 		utils.SendErrorResponse(w, "invalid certname given")
@@ -116,81 +119,6 @@ func (m *Manager) saveFallbackConfig() {
 	fbPath := filepath.Join(m.CertStore, "fallback.json")
 	data, _ := json.Marshal(map[string]string{"fallbackCert": m.FallbackCert})
 	utils.WriteFileAtomic(fbPath, data, 0o644)
-}
-
-// Handle upload of the certificate
-func (m *Manager) HandleCertUpload(w http.ResponseWriter, r *http.Request) {
-	// check if request method is POST
-	if r.Method != "POST" {
-		http.Error(w, "Method not allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
-	// get the key type
-	keytype, err := utils.GetPara(r, "ktype")
-	overWriteFilename := ""
-	if err != nil {
-		http.Error(w, "Not defined key type (pub / pri)", http.StatusBadRequest)
-		return
-	}
-
-	domain, err := utils.GetPara(r, "domain")
-	if err != nil {
-		domain = "default"
-	}
-	domain, err = sanitizeCertDomain(domain)
-	if err != nil {
-		http.Error(w, "Invalid domain given", http.StatusBadRequest)
-		return
-	}
-
-	switch keytype {
-	case "pub":
-		overWriteFilename = domain + ".pem"
-	case "pri":
-		overWriteFilename = domain + ".key"
-	default:
-		http.Error(w, "Not supported keytype: "+keytype, http.StatusBadRequest)
-		return
-	}
-
-	r.Body = http.MaxBytesReader(w, r.Body, 10<<20)
-	err = r.ParseMultipartForm(10 << 20)
-	if err != nil {
-		http.Error(w, "Failed to parse form data", http.StatusBadRequest)
-		return
-	}
-
-	file, _, err := r.FormFile("file")
-	if err != nil {
-		http.Error(w, "Failed to get file", http.StatusBadRequest)
-		return
-	}
-	defer file.Close()
-
-	// Read file contents for validation
-	fileBytes, err := io.ReadAll(file)
-	if err != nil {
-		http.Error(w, "Failed to read file", http.StatusBadRequest)
-		return
-	}
-
-	os.MkdirAll(m.CertStore, 0o775)
-	fileMode := defaultPublicCertFileMode
-	if keytype == "pri" {
-		fileMode = defaultPrivateKeyFileMode
-	}
-
-	err = writeFileWithMode(m.CertStore, overWriteFilename, fileBytes, fileMode)
-	if err != nil {
-		http.Error(w, "Failed to save file", http.StatusInternalServerError)
-		return
-	}
-
-	m.UpdateLoadedCertList()
-
-	// send response
-	fmt.Fprintln(w, "File upload successful!")
 }
 
 // List all certificates and map all their domains to the cert filename
@@ -249,129 +177,21 @@ func (m *Manager) HandleListDomains(w http.ResponseWriter, r *http.Request) {
 	utils.SendJSONResponse(w, string(js))
 }
 
-// Return a list of domains where the certificates covers
+// HandleListCertificate returns the names of the stored certificates.
 func (m *Manager) HandleListCertificate(w http.ResponseWriter, r *http.Request) {
 	filenames, err := m.ListCertDomains()
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusInternalServerError)
 		return
 	}
-
-	showDate, _ := utils.GetBool(r, "date")
-	if showDate {
-		type CertInfo struct {
-			Domain           string // Domain name of the certificate
-			Filename         string // Filename that stores the certificate
-			LastModifiedDate string
-			ExpireDate       string
-			RemainingDays    int
-			UseDNS           bool // Whether this cert is obtained via DNS challenge
-			IsFallback       bool // Whether this cert is the fallback/default cert
-			Keys             KeyCheck
-		}
-
-		results := []*CertInfo{}
-
-		for _, filename := range filenames {
-			certFilepath := filepath.Join(m.CertStore, filename+".pem")
-			fileInfo, err := os.Stat(certFilepath)
-			if err != nil {
-				utils.SendErrorResponse(w, "invalid domain certificate discovered: "+filename)
-				return
-			}
-			modifiedTime := fileInfo.ModTime().Format("2006-01-02 15:04:05")
-
-			certExpireTime := "Unknown"
-			certBtyes, err := os.ReadFile(certFilepath)
-			expiredIn := 0
-			if err != nil {
-				// Unable to load this file
-				continue
-			} else {
-				// Cert loaded. Check its expire time
-				block, _ := pem.Decode(certBtyes)
-				if block != nil {
-					cert, err := x509.ParseCertificate(block.Bytes)
-					if err == nil {
-						certExpireTime = cert.NotAfter.Format("2006-01-02 15:04:05")
-
-						duration := time.Until(cert.NotAfter)
-
-						// Convert the duration to days
-						expiredIn = int(duration.Hours() / 24)
-					}
-				}
-			}
-			certInfoFilename := filepath.Join(m.CertStore, filename+".json")
-			useDNSValidation := false // Default to false for HTTP TLS certificates
-			certInfo, err := acme.LoadCertInfoJSON(certInfoFilename)
-			if err == nil {
-				useDNSValidation = certInfo.UseDNS
-			}
-
-			certDomain := ""
-			block, _ := pem.Decode(certBtyes)
-			if block != nil {
-				cert, err := x509.ParseCertificate(block.Bytes)
-				if err == nil {
-					certDomain = cert.Subject.CommonName
-				}
-			}
-
-			keys, _ := CheckCertificateKeys(certFilepath)
-			thisCertInfo := CertInfo{
-				Domain:           certDomain,
-				Filename:         filename,
-				LastModifiedDate: modifiedTime,
-				ExpireDate:       certExpireTime,
-				RemainingDays:    expiredIn,
-				UseDNS:           useDNSValidation,
-				IsFallback:       (filename == m.FallbackCert),
-				Keys:             keys,
-			}
-
-			results = append(results, &thisCertInfo)
-		}
-
-		// convert ExpireDate to date object and sort asc
-		sort.Slice(results, func(i, j int) bool {
-			date1, _ := time.Parse("2006-01-02 15:04:05", results[i].ExpireDate)
-			date2, _ := time.Parse("2006-01-02 15:04:05", results[j].ExpireDate)
-			return date1.Before(date2)
-		})
-
-		js, _ := json.Marshal(results)
-		w.Header().Set("Content-Type", "application/json")
-		w.Write(js)
-		return
-	}
-
-	response, err := json.Marshal(filenames)
-	if err != nil {
-		http.Error(w, err.Error(), http.StatusInternalServerError)
-		return
-	}
-
+	sort.Strings(filenames)
+	response, _ := json.Marshal(filenames)
 	w.Header().Set("Content-Type", "application/json")
 	w.Write(response)
 }
 
-// Check if the default certificates is correctly setup
-func (m *Manager) HandleDefaultCertCheck(w http.ResponseWriter, r *http.Request) {
-	type CheckResult struct {
-		DefaultPubExists bool
-		DefaultPriExists bool
-	}
-
-	pub, pri := m.DefaultCertExistsSep()
-	js, _ := json.Marshal(CheckResult{
-		pub,
-		pri,
-	})
-
-	utils.SendJSONResponse(w, string(js))
-}
-
+// HandleSelfSignCertGenerate writes a self-signed certificate for cn and the
+// host names in domains (a JSON list).
 func (m *Manager) HandleSelfSignCertGenerate(w http.ResponseWriter, r *http.Request) {
 	cn, err := utils.GetPara(r, "cn")
 	if err != nil {
@@ -405,26 +225,4 @@ func (m *Manager) HandleSelfSignCertGenerate(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	utils.SendOK(w)
-}
-
-// Extract the common name from a PEM encoded certificate
-func (m *Manager) HandleGetCertCommonName(w http.ResponseWriter, r *http.Request) {
-	certContents, err := utils.PostPara(r, "cert")
-	if err != nil {
-		utils.SendErrorResponse(w, "Certificate content not provided")
-		return
-	}
-	block, _ := pem.Decode([]byte(certContents))
-	if block == nil {
-		utils.SendErrorResponse(w, "Failed to decode PEM block")
-		return
-	}
-	cert, err := x509.ParseCertificate(block.Bytes)
-	if err != nil {
-		utils.SendErrorResponse(w, "Failed to parse certificate: "+err.Error())
-		return
-	}
-
-	js, _ := json.Marshal(cert.Subject.CommonName)
-	utils.SendJSONResponse(w, string(js))
 }

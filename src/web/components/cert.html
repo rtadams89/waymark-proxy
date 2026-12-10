@@ -1,363 +1,425 @@
 <style>
-    .expired.certdate{
-        font-weight: bolder;
-        color: #bd001c;
+    #cert .certMono{ font-family: monospace; word-break: break-all; }
+    #cert .certHint{ opacity: 0.7; font-size: 0.9em; }
+    #cert .certNames{ font-size: 0.85em; opacity: 0.75; word-break: break-all; }
+    #cert .certExpired, #certDetailDialog .certExpired{ font-weight: bold; color: #db2828; }
+    #cert .certSoon, #certDetailDialog .certSoon{ color: #f2711c; }
+    #cert .certValid, #certDetailDialog .certValid{ color: #21ba45; }
+    #cert .certRenewFailed, #certDetailDialog .certRenewFailed{ color: #db2828; }
+    #cert #certifiedDomainList .ui.basic.button{ margin-top: 0.1em; }
+    #cert #certifiedDomainList tr.certRow > td:first-child{ cursor: pointer; }
+    #cert .certPreview{ margin-top: 1em; }
+    #cert .certPreviewGrid, #certDetailDialog .certDetailGrid{ display: grid; grid-template-columns: max-content 1fr; gap: 0.3em 1em; }
+    #cert .certPreviewGrid > div:nth-child(odd), #certDetailDialog .certDetailGrid > div:nth-child(odd){ opacity: 0.7; }
+    #certDetailDialog .certMono{ font-family: monospace; word-break: break-all; }
+    #certDetailDialog .certHint{ opacity: 0.7; font-size: 0.9em; }
+    #certDetailDialog{ position: fixed; inset: 0; z-index: 1900; background: rgba(0,0,0,0.45); display: none; overflow-y: auto; }
+    #certDetailDialog .certDialogBox{
+        margin: 4vh auto; width: min(860px, 94vw); padding: 1.4em; border-radius: 0.6em;
+        background: var(--theme_bg_primary, #fff); color: var(--text_color, #222);
+        box-shadow: 0 8px 24px rgba(0,0,0,0.3);
     }
-
-    .valid.certdate{
-        color: #31c071;
-    }
-
-    #certifiedDomainList .ui.basic.button{
-        margin-top: 0.1em;
-    }
+    #certDetailDialog h4{ margin-top: 1.2em; }
 </style>
 <div class="standardContainer">
     <div class="ui basic segment">
         <h2>Installed Certificates</h2>
-        <p>TLS certificates Waymark serves, matched to the requested host name (SNI). Upload them here, or get and renew them automatically on Certificates &gt; ACME and Auto-Renew.</p>
+        <p>TLS certificates Waymark serves, matched to the requested host name (SNI). Add them below, or get and renew them automatically on Certificates &gt; ACME and Auto-Renew. Click a certificate for its details.</p>
     </div>
     <div style="width: 100%; overflow-x: auto; padding-bottom: 1em;">
-        <div style="min-width: 960px; max-width: 100%;  ">
+        <div style="min-width: 960px; max-width: 100%;">
             <table class="ui unstackable basic celled table">
                 <thead>
                 <tr>
-                    <th>Domain</th>
-                    <th>Filename</th>
-                    <th>Last Update</th>
-                    <th>Expire At</th>
+                    <th>Certificate</th>
+                    <th>Source</th>
+                    <th>Expires</th>
                     <th>Key</th>
-                    <th>Fallback</th>
-                    <th>DNS Challenge</th>
+                    <th>Renewal</th>
+                    <th>Used by</th>
                     <th class="no-sort">Actions</th>
                 </tr></thead>
-            <tbody id="certifiedDomainList">
-    
-            </tbody>
+                <tbody id="certifiedDomainList"></tbody>
             </table>
         </div>
         <br>
         <button class="ui basic button" onclick="initManagedDomainCertificateList();"><i class="green refresh icon"></i> Refresh List</button>
         <button class="ui basic button" onclick="openDnsCredentialManager();"><i class="yellow key icon"></i> Manage DNS Credentials</button>
-        <br>
-        <div class="ui blue message">
-            <h4>What is a Fallback Certificate?</h4>
-            <p>A fallback certificate is used when the reverse proxy cannot find a matching certificate for the requested server name. If you are using CloudFlare full strict mode, you can also upload the CloudFlare certificate as fallback certificate.</p>
-        </div>
     </div>
+
+    <!-- What clients get when no certificate covers the host name -->
+    <div class="ui basic segment">
+        <h3>When No Certificate Matches</h3>
+        <p>A client that asks for a host name no certificate covers (or connects to an IP address) gets the fallback certificate. Without one, it gets a self-signed certificate Waymark generated for <code>localhost</code>. Either way the browser warns, unless the fallback certificate covers that name, for example a wildcard certificate or a Cloudflare Origin CA certificate when Cloudflare connects with "Full (strict)".</p>
+        <div class="ui form" id="certFallbackArea">
+            <div class="field" style="max-width: 28em;">
+                <label>Fallback certificate</label>
+                <select id="certFallbackSelect"></select>
+            </div>
+            <button id="certFallbackSaveBtn" class="ui basic small button" onclick="saveFallbackCertificate(); return false;"><i class="green save icon"></i> Save</button>
+        </div>
+        <div id="certUncoveredHosts" class="ui yellow message" style="display:none;"></div>
+    </div>
+
     <!-- Adding a certificate is folded away below the list -->
     <div class="ui basic segment advanceoptions" style="padding-left: 0; padding-right: 0;">
         <div id="certAddAccordion" class="ui accordion advanceSettings">
-            <input type="hidden" id="certPendingFiles">
             <div class="title">
                 <i class="dropdown icon"></i>
                 Add a certificate
             </div>
             <div class="content">
-            <div class="ui fluid form">
-                <div class="three fields">
-                    <div class="field">
-                    <label>Server Name (Domain)</label>
-                    <input type="text" id="certdomain" placeholder="">
-                    <small><i class="exclamation circle yellow icon"></i> Match the server name with your CN/DNS entry in certificate for faster resolve time</small>
+                <div class="ui form" id="certAddForm">
+                    <div class="inline fields">
+                        <label>From</label>
+                        <div class="field"><div class="ui radio checkbox"><input type="radio" name="certSource" value="files" checked><label>PEM files</label></div></div>
+                        <div class="field"><div class="ui radio checkbox"><input type="radio" name="certSource" value="paste"><label>Pasted PEM text</label></div></div>
+                        <div class="field"><div class="ui radio checkbox"><input type="radio" name="certSource" value="pfx"><label>PFX / PKCS#12 file</label></div></div>
                     </div>
-                    <div class="field">
-                        <label>Public Key (.pem)</label>
-                        <input type="file" id="pubkeySelector" onchange="handleFileSelect(event, 'pub')">
-                        <small>or .crt files in order systems</small>
-                    </div>
-                    <div class="field">
-                        <label>Private Key (.key)</label>
-                        <input type="file" id="prikeySelector" onchange="handleFileSelect(event, 'pri')">
-                    </div>
-                </div>
-                <button id="certUploadBtn" class="ui basic button showOnlyInCertUploadMode" onclick="handleDomainUploadByKeypress();"><i class="ui teal upload icon"></i> Upload</button>
-                <button id="certPasteBtn" class="ui basic button showOnlyInCertUploadMode" onclick="togglePasteCertInterface();"><i class="ui yellow paste icon"></i> Paste Cert Directly</button>
-                <br class="showOnlyInCertUploadMode">
-                <small class="showOnlyInCertUploadMode">You have intermediate certificate? <a style="cursor:pointer;" onclick="showSideWrapper('snippet/intermediateCertConv.html');">Open Conversion Tool</a></small>
-            </div>
-            <div id="certPasteArea" style="display:none;">
-                <!-- Paste cert function implementation -->
-                <div class="ui fluid form" style="margin-top: 1em;">
-                    <div class="two fields">
+                    <div class="two fields certSourcePane" data-source="files">
                         <div class="field">
-                            <label>Public Key Content (.pem / .crt)</label>
-                            <textarea id="pubkeyPasteContent" rows="8" placeholder="Paste your public key / certificate content here..." oninput="extractCommonNameFromPastedCert();"></textarea>
+                            <label>Certificate (.pem or .crt)</label>
+                            <input type="file" id="certFileInput" accept=".pem,.crt,.cer,.txt">
+                            <small>May contain the intermediate certificates, and the private key too</small>
                         </div>
                         <div class="field">
-                            <label>Private Key Content (.key)</label>
-                            <textarea id="prikeyPasteContent" rows="8" placeholder="Paste your private key content here..."></textarea>
+                            <label>Private key (.key)</label>
+                            <input type="file" id="keyFileInput" accept=".key,.pem,.txt">
+                            <small>Not needed when the certificate file contains the key</small>
                         </div>
                     </div>
-                    <button id="certPasteUploadBtn" class="ui basic button" onclick="handlePasteInBrowserAndUpload();"><i class="ui teal upload icon"></i> Upload from Pasted Content</button>
-                    <button class="ui basic button" onclick="togglePasteCertInterface();"><i class="ui grey cancel icon"></i> Cancel</button>
+                    <div class="two fields certSourcePane" data-source="paste" style="display:none;">
+                        <div class="field">
+                            <label>Certificate and intermediate certificates</label>
+                            <textarea id="certPasteInput" rows="8" placeholder="-----BEGIN CERTIFICATE-----"></textarea>
+                        </div>
+                        <div class="field">
+                            <label>Private key</label>
+                            <textarea id="keyPasteInput" rows="8" placeholder="-----BEGIN PRIVATE KEY-----"></textarea>
+                        </div>
+                    </div>
+                    <div class="two fields certSourcePane" data-source="pfx" style="display:none;">
+                        <div class="field">
+                            <label>PFX / P12 file</label>
+                            <input type="file" id="pfxFileInput" accept=".pfx,.p12">
+                        </div>
+                        <div class="field">
+                            <label>Password</label>
+                            <input type="password" id="pfxPasswordInput" autocomplete="off">
+                        </div>
+                    </div>
+                    <div class="field" style="max-width: 28em;">
+                        <label>Name</label>
+                        <input type="text" id="certNameInput" placeholder="filled in from the certificate">
+                        <small>The certificate's file name in the store; letters, digits, dots, dashes and underscores</small>
+                    </div>
+                    <button class="ui basic button" id="certCheckBtn" onclick="checkCertificateUpload(); return false;"><i class="blue search icon"></i> Check</button>
+                    <div id="certPreview" class="ui segment certPreview" style="display:none;"></div>
+                    <div class="field" id="certReplaceField" style="display:none; margin-top: 1em;">
+                        <div class="ui checkbox"><input type="checkbox" id="certReplaceCheckbox"><label>Replace the stored certificate with this name (its ACME renewal settings are removed)</label></div>
+                    </div>
+                    <button class="ui basic button disabled" id="certSaveBtn" style="margin-top: 1em;" onclick="saveCertificateUpload(); return false;"><i class="green save icon"></i> Save</button>
                 </div>
-            </div>
-            <div id="certUploadSuccMsg" class="ui green message" style="display:none;">
-                <i class="ui checkmark icon"></i> Certificate for domain <span id="certUploadingDomain"></span> uploaded.
-            </div>
-            <div class="ui message">
-                <h4>Tips about Server Names & SNI</h4>
-                <div class="ui bulleted list">
-                    <div class="item">
-                        If you have two subdomains like <code>a.example.com</code> and <code>b.example.com</code> ,
-                        for faster response speed, you might want to setup them one by one (i.e. having two seperate certificate for 
-                        <code>a.example.com</code> and <code>b.example.com</code>).
-                    </div>
-                    <div class="item">
-                        If you have a wildcard certificate that covers <code>*.example.com</code>, 
-                        you can just enter <code>example.com</code> as server name to add a certificate.
-                    </div>
-                    <div class="item">
-                        If you have a certificate contain multiple host, you can enter the first domain in your certificate 
-                        and Waymark will try to match the remaining CN/DNS for you.
-                    </div>
-                </div>
-            </div>
             </div>
         </div>
     </div>
 </div>
+
+<div id="certDetailDialog" role="dialog" aria-modal="true" aria-labelledby="certDetailTitle">
+    <div class="certDialogBox">
+        <button class="ui basic icon circular right floated button" onclick="closeCertificateDetails();" title="Close"><i class="times icon"></i></button>
+        <h3 id="certDetailTitle">Certificate</h3>
+        <div id="certDetailBody"></div>
+    </div>
+</div>
+
 <script>
     $("#certAddAccordion").accordion();
-    var uploadPendingPublicKey = undefined;
-    var uploadPendingPrivateKey = undefined;
+    $("#certAddForm .ui.checkbox").checkbox();
+    let certOverview = {certs: [], generatedFor: [], fallback: ""};
+    let certDnsBindings = {};
+    let certChecked = false;
 
-    function getPossibleCommonNameFromSelectedCertificate(){
-        const fileInput = document.getElementById('pubkeySelector');
-        const file = fileInput.files[0];
-        if (!file) {
-            msgbox("No certificate file selected", false, 4000);
-            return;
-        }
-        const reader = new FileReader();
-        reader.onload = function(e) {
-            const certContent = e.target.result;
-            $.cjax({
-                url: '/api/cert/getCommonName',
-                method: 'POST',
-                data: { cert: certContent },
-                success: function(data) {
-                    if (data.error !== undefined) {
-                        //Ignore error
-                        $("#certdomain").attr("value", "");
-                    } else if (data) {
-                        if (typeof data === "string" && data.startsWith("*.")) {
-                            data = data.substring(2);
-                        }
-                        $("#certdomain").attr("value", data);
-                    }
-                },
-                error: function(xhr) {
-                    //Ignore error
-                }
-            });
-        };
-        reader.readAsText(file);
+    function fmtDate(unix){
+        return unix ? new Date(unix * 1000).toLocaleDateString() : "";
     }
 
-    function setSelectedCertAsFallbackCertificate(certDomain){
-        $.cjax({
-            url: '/api/cert/setDefault',
-            method: 'POST',
-            data: { certname: certDomain },
-            success: function(data) {
-                if (data.error !== undefined) {
+    function fmtDateTime(unix){
+        return unix ? new Date(unix * 1000).toLocaleString() : "";
+    }
+
+    function sourceLabel(c){
+        if (c.source == "acme"){
+            return `<span class="ui mini green basic label">ACME</span> ${htmlEscape(c.ca || "")}`;
+        }
+        if (c.source == "waymark"){
+            return `<span class="ui mini grey basic label">Self-signed</span> Waymark`;
+        }
+        return `<span class="ui mini blue basic label">Uploaded</span>`;
+    }
+
+    // Amber from the renewal time (ACME) or 14 days before expiry
+    function expiryCell(c){
+        let cls = "certValid", text = c.remainingDays + " days left";
+        if (c.notAfter * 1000 < Date.now()){
+            cls = "certExpired";
+            text = "Expired";
+        }else if ((c.renewal && c.renewal.dueAt * 1000 <= Date.now()) || (!c.renewal && c.remainingDays < 14)){
+            cls = "certSoon";
+        }
+        return `<span class="${cls}">${htmlEscape(fmtDate(c.notAfter))}<br><small>${htmlEscape(text)}</small></span>`;
+    }
+
+    function renewalCell(c){
+        if (c.source != "acme"){
+            return `<span class="certHint">Not renewed by Waymark</span>`;
+        }
+        let r = c.renewal || {record: {}};
+        let rec = r.record || {};
+        if (rec.lastError){
+            return `<span class="certRenewFailed"><i class="exclamation triangle icon"></i>Failed ${htmlEscape(fmtDateTime(rec.lastAttempt))}</span><br><small class="certHint">Retried at the next check</small>`;
+        }
+        let due = r.dueAt ? (r.dueAt * 1000 <= Date.now() ? "Due now" : "Due " + fmtDate(r.dueAt)) : "";
+        let last = rec.lastSuccess ? `<br><small class="certHint">Renewed ${htmlEscape(fmtDate(rec.lastSuccess))}</small>` : "";
+        return `${htmlEscape(due)}${last}`;
+    }
+
+    // Key of a certificate, with a warning for ECDSA P-256 keys
+    function renderCertKeyCell(k){
+        if (!k || !k.key){
+            return "";
+        }
+        let cell = `<span style="white-space: nowrap;">${htmlEscape(k.key)}</span>`;
+        if (k.caKeyP256){
+            cell += ` <span class="ui mini red basic label" title="This certificate or a CA in its chain has an ECDSA P-256 key. Chrome stops trusting certificates from ECDSA P-256 CAs on March 15, 2027. Renew it with an ECDSA P-384 or RSA key (Certificates &gt; TLS Settings &gt; Certificate Key Type), or get one from a CA without a P-256 key.">P-256 CA</span>`;
+        }else if (k.keyP256){
+            cell += ` <span class="ui mini orange basic label" title="Google and Mozilla recommend moving server keys off ECDSA P-256. Renew it with an ECDSA P-384 or RSA key (Certificates &gt; TLS Settings &gt; Certificate Key Type).">Replace P-256</span>`;
+        }
+        if (!k.chainKnown){
+            cell += ` <i class="grey info circle icon" title="The file has no CA certificate, so the CA's key could not be checked."></i>`;
+        }
+        return cell;
+    }
+
+    function renewKey(name){
+        return name.startsWith("_.") ? name.replace("_.", "*.") : name;
+    }
+
+    function initManagedDomainCertificateList(){
+        // Load bindings first; render the list even if that fails
+        $.get("/api/acme/dnsProfiles/bindings", function(bindings){
+            certDnsBindings = (bindings && bindings.error == undefined) ? bindings : {};
+        }).always(function(){
+            $.get("/api/cert/overview", function(data){
+                if (data.error != undefined){
                     msgbox(data.error, false, 5000);
-                } else {
-                    msgbox('Fallback certificate set successfully!');
-                    initManagedDomainCertificateList();
-                    initDefaultKeypairCheck();
+                    return;
                 }
-            },
-            error: function(xhr) {
-                msgbox('Failed to set fallback certificate', false, 5000);
+                certOverview = data;
+                renderCertificateList();
+                renderFallbackSetting();
+            });
+        });
+    }
+
+    function dnsCredentialNote(c){
+        let b = certDnsBindings[c.name];
+        if (b && b.profileId){
+            return b.missing ? `<br><small class="certRenewFailed">DNS credential set missing</small>` : `<br><small class="certHint"><i class="key icon"></i>${htmlEscape(b.profileName)}</small>`;
+        }
+        return c.useDNS ? `<br><small class="certRenewFailed">No DNS credential set</small>` : "";
+    }
+
+    function renderCertificateList(){
+        let body = $("#certifiedDomainList").empty();
+        certOverview.certs.forEach(function(c){
+            let names = c.names.slice(0, 4).map(htmlEscape).join(", ") + (c.names.length > 4 ? ` +${c.names.length - 4}` : "");
+            let broken = c.loadError ? ` <i class="red exclamation triangle icon" title="${htmlEscape("Cannot be served: " + c.loadError)}"></i>` : "";
+            let fallback = c.isFallback ? ` <span class="ui mini teal basic label">Fallback</span>` : "";
+            let acmeButtons = c.source == "acme"
+                ? `<button title="Renew now" class="ui mini basic icon button" onclick="renewCertificate(${jsArg(renewKey(c.name))}, ${jsArg(c.useDNS)}, this);"><i class="green refresh icon"></i></button>
+                   <button title="Challenge / DNS credentials" class="ui mini basic icon button" onclick="openCertChallengeSettings(${jsArg(c.name)});"><i class="yellow key icon"></i></button>`
+                : "";
+            let used = c.usedBy.length
+                ? `<a href="#" onclick="openCertificateDetails(${jsArg(c.name)}); return false;" title="${htmlEscape(c.usedBy.join(", "))}">${c.usedBy.length} host name${c.usedBy.length == 1 ? "" : "s"}</a>`
+                : `<span class="certHint">None</span>`;
+            body.append(`<tr class="certRow">
+                <td onclick="openCertificateDetails(${jsArg(c.name)});"><b class="certMono">${htmlEscape(c.name)}</b>${broken}${fallback}<div class="certNames">${names}</div></td>
+                <td>${sourceLabel(c)}${c.source == "acme" ? dnsCredentialNote(c) : ""}</td>
+                <td>${expiryCell(c)}</td>
+                <td>${renderCertKeyCell(c.keys)}</td>
+                <td>${renewalCell(c)}</td>
+                <td>${used}</td>
+                <td>
+                    <button title="Details" class="ui mini basic icon button" onclick="openCertificateDetails(${jsArg(c.name)});"><i class="blue info circle icon"></i></button>
+                    ${acmeButtons}
+                    <button title="Delete" class="ui mini basic icon red button" onclick="deleteCertificate(${jsArg(c.name)});"><i class="red trash icon"></i></button>
+                </td>
+            </tr>`);
+        });
+        if (certOverview.certs.length == 0){
+            body.append(`<tr><td colspan="7"><i class="grey info circle icon"></i> No certificates yet. Get one on ACME and Auto-Renew, or add one below.</td></tr>`);
+        }
+    }
+
+    /* Fallback certificate */
+
+    let certFallbackArea = wmTrackChanges("#certFallbackArea", {saveButton: "#certFallbackSaveBtn"});
+
+    function renderFallbackSetting(){
+        let sel = $("#certFallbackSelect").empty();
+        sel.append($("<option></option>").val("").text("None: Waymark's self-signed localhost certificate"));
+        certOverview.certs.forEach(function(c){
+            sel.append($("<option></option>").val(c.name).text(c.name + " (" + c.names.slice(0, 3).join(", ") + ")"));
+        });
+        sel.val(certOverview.fallback || "");
+        certFallbackArea.reset();
+        let hosts = certOverview.generatedFor || [];
+        if (hosts.length > 0){
+            $("#certUncoveredHosts").html(`<i class="exclamation triangle icon"></i> No certificate covers these proxy rule host names, so clients get Waymark's self-signed certificate: <span class="certMono">${hosts.map(htmlEscape).join(", ")}</span>`).show();
+        }else{
+            $("#certUncoveredHosts").hide();
+        }
+    }
+
+    function saveFallbackCertificate(){
+        let name = $("#certFallbackSelect").val();
+        $.cjax({
+            url: "/api/cert/setDefault",
+            method: "POST",
+            data: name == "" ? {clear: true} : {certname: name},
+            success: function(data){
+                if (data.error != undefined){
+                    msgbox(data.error, false, 5000);
+                    return;
+                }
+                msgbox(name == "" ? "Fallback certificate removed" : "Fallback certificate set to " + name);
+                initManagedDomainCertificateList();
             }
         });
     }
 
-    //Renew certificate by button press
-    function renewCertificate(domain, dns, btn=undefined){
-        let defaultCA = $("#defaultCA").dropdown("get value");
-        if (defaultCA.trim() == ""){
-            defaultCA = "Let's Encrypt";
-        }
-        //Get a new cert using ACME
-        msgbox("Requesting certificate via " + defaultCA  +"...");
+    /* Details */
 
-        //Request ACME for certificate
-        let buttonOriginalHTML = "";
-        if (btn != undefined){
-            buttonOriginalHTML = $(btn).html();
-            $(btn).addClass('disabled');
-            $(btn).html(`<i class="ui loading spinner icon"></i>`);
-        }
-
-        obtainCertificate(domain, dns, defaultCA.trim(), function(succ){
-            if (btn != undefined){
-                $(btn).removeClass('disabled');
-                if ($(btn).hasClass("icon")){
-                    //Only change the button icon
-                    if (succ){
-                        $(btn).html(`<i class="ui green check icon"></i>`);
-                    }else{
-                        $(btn).html(`<i class="ui red times icon"></i>`);
-                    }
-                }else{
-                    //Show error or success icon with text
-                    if (succ){
-                        $(btn).html(`<i class="ui green check icon"></i> Requested`);
-                    }else{
-                        $(btn).html(`<i class="ui red times icon"></i> Error`);
-                    }
-                }
-
-                //Restore the button after 3 seconds
-                setTimeout(function(){
-                    $(btn).html(buttonOriginalHTML);
-                }, 3000);
-                
-                setTimeout(function(){
-                    initManagedDomainCertificateList();
-                }, 3000);
-            }
-        });
-    }
-
-    /*
-        Obtain Certificate via ACME
-    */
-
-   // Obtain certificate from API, only support one domain
-   function obtainCertificate(domains, dns, usingCa = "Let's Encrypt", callback=undefined) {
-        //Load the ACME email from server side
-        let acmeEmail = "";
-        $.get("/api/acme/autoRenew/email", function(data){
-            if (data != "" && data != undefined && data != null){
-                acmeEmail = data;
-            }
-
-            let filename = "";
-            let email = acmeEmail;
-            if (acmeEmail == ""){
-                msgbox("Unable to obtain certificate: ACME email not set", false, 8000);
-                if (callback != undefined){
-                    callback(false);
-                }
+    window.openCertificateDetails = function(name){
+        $.get("/api/cert/overview?name=" + encodeURIComponent(name), function(c){
+            if (c.error != undefined){
+                msgbox(c.error, false, 5000);
                 return;
             }
-            if (filename.trim() == "" && !domains.includes(",")){
-                filename = domains;
-            }else if (filename != "" && !domains.includes(",")){
-                //Invalid settings. Force the filename to be same as domain
-                //if there are only 1 domain
-                filename = domains;
+            $("#certDetailTitle").html(`<span class="certMono">${htmlEscape(c.name)}</span> ${sourceLabel(c)}`);
+            let grid = rows => `<div class="certDetailGrid">${rows.map(r => `<div>${r[0]}</div><div>${r[1]}</div>`).join("")}</div>`;
+            let rows = [
+                ["Host names", `<span class="certMono">${c.names.map(htmlEscape).join(", ")}</span>`],
+                ["Issuer", htmlEscape(c.issuer)],
+                ["Valid", `${htmlEscape(fmtDateTime(c.notBefore))} to ${htmlEscape(fmtDateTime(c.notAfter))}`],
+                ["Expires", expiryCell(c)],
+                ["Key", renderCertKeyCell(c.keys)],
+                ["Serial", `<span class="certMono">${htmlEscape(c.serial)}</span>`],
+                ["SHA-256", `<span class="certMono">${htmlEscape(c.sha256)}</span>`],
+                ["Fallback", c.isFallback ? "Yes: served when no certificate matches" : "No"],
+            ];
+            if (c.loadError){
+                rows.unshift(["Problem", `<span class="certRenewFailed"><i class="exclamation triangle icon"></i>Cannot be served: ${htmlEscape(c.loadError)}</span>`]);
+            }
+            let html = grid(rows);
+
+            html += `<h4>Chain</h4>`;
+            if (c.chain.length == 0){
+                html += `<p class="certHint">The file has no CA certificates${c.source == "waymark" ? " (self-signed)" : ""}.</p>`;
             }else{
-                msgbox("Filename cannot be empty for certs containing multiple domains.")
-                if (callback != undefined){
-                    callback(false);
-                }
-                return;
-            }
-            //Wildcards become underscores in the file name
-            filename = filename.replaceAll("*", "_");
-
-            let requestCert = function(caURL="", skipTLSValue=false){
-                $.ajax({
-                    url: "/api/acme/obtainCert",
-                    method: "GET",
-                    data: {
-                        domains: domains,
-                        filename: filename,
-                        email: email,
-                        ca: usingCa,
-                        caURL: caURL,
-                        skipTLS: skipTLSValue,
-                        dns: dns,
-                    },
-                    success: function(response) {
-                        if (response.error) {
-                            console.log("Error:", response.error);
-                            // Show error message
-                            msgbox(response.error, false, 12000);
-                            if (callback != undefined){
-                                callback(false);
-                            }
-                        } else {
-                            console.log("Certificate installed successfully");
-                            // Show success message
-                            msgbox("Certificate installed successfully");
-                            
-                            if (callback != undefined){
-                                callback(true);
-                            }
-                        }
-                    },
-                    error: function(error) {
-                        console.log("Failed to install certificate:", error);
-                    }
+                html += `<table class="ui very basic compact unstackable table"><thead><tr><th>CA</th><th>Issued by</th><th>Key</th><th>Expires</th></tr></thead><tbody>`;
+                c.chain.forEach(function(ca){
+                    html += `<tr><td>${htmlEscape(ca.subject)}</td><td>${htmlEscape(ca.issuer)}</td><td>${htmlEscape(ca.key)}</td><td>${htmlEscape(fmtDate(ca.notAfter))}</td></tr>`;
                 });
+                html += `</tbody></table>`;
             }
 
-            if (usingCa == "custom"){
-                $.get("/api/acme/autoRenew/ca", function(data){
-                    if (data.url == undefined || data.url.trim() == ""){
-                        msgbox("Custom ACME URL not set.", false);
-                        if (callback != undefined){
-                            callback(false);
-                        }
-                        return;
-                    }
-                    requestCert(data.url.trim(), data.skipTLS);
-                })
-            } else {
-                requestCert();
+            html += `<h4>Served for</h4>`;
+            html += c.usedBy.length
+                ? `<p class="certMono">${c.usedBy.map(htmlEscape).join(", ")}</p>`
+                : `<p class="certHint">No proxy rule host name is served with this certificate.</p>`;
+
+            if (c.source == "acme"){
+                let r = c.renewal || {record: {}};
+                let rec = r.record || {};
+                let ari = rec.ariNone ? "Not offered by this CA" : (rec.ariStart ? `${fmtDateTime(rec.ariStart)} to ${fmtDateTime(rec.ariEnd)}` : "Not checked yet");
+                let renewRows = [
+                    ["CA", htmlEscape(c.ca || "")],
+                    ["Challenge", c.useDNS ? "DNS" : "HTTP"],
+                    ["Next renewal", r.dueAt ? `${htmlEscape(fmtDateTime(r.dueAt))} <span class="certHint">(${htmlEscape(r.reason)})</span>` : ""],
+                    ["CA's renewal window (ARI)", htmlEscape(ari)],
+                    ["Last renewed", rec.lastSuccess ? htmlEscape(fmtDateTime(rec.lastSuccess)) : `<span class="certHint">Not recorded</span>`],
+                ];
+                if (rec.lastError){
+                    renewRows.push(["Last attempt", `<span class="certRenewFailed">${htmlEscape(fmtDateTime(rec.lastAttempt))}: ${htmlEscape(rec.lastError)}</span>` + (rec.failures > 1 ? ` <span class="certHint">(${rec.failures} failures in a row)</span>` : "")]);
+                }
+                html += `<h4>Renewal</h4>` + grid(renewRows);
             }
 
-            
+            html += `<div style="margin-top: 1.4em;">
+                <button class="ui basic button" onclick="handleCertDownload(${jsArg(c.name)});"><i class="blue download icon"></i> Download</button>
+                ${c.source == "acme" ? `<button class="ui basic button" onclick="closeCertificateDetails(); renewCertificate(${jsArg(renewKey(c.name))}, ${jsArg(c.useDNS)});"><i class="green refresh icon"></i> Renew now</button>` : ""}
+                ${c.isFallback ? "" : `<button class="ui basic button" onclick="setSelectedCertAsFallbackCertificate(${jsArg(c.name)});"><i class="teal home icon"></i> Make fallback</button>`}
+                <button class="ui basic red button" onclick="deleteCertificate(${jsArg(c.name)});"><i class="red trash icon"></i> Delete</button>
+            </div>`;
+            $("#certDetailBody").html(html);
+            $("#certDetailDialog").show();
+            $(document).off("keydown.certDetail").on("keydown.certDetail", function(e){ if (e.key == "Escape") closeCertificateDetails(); });
+        });
+    };
+
+    window.closeCertificateDetails = function(){
+        $("#certDetailDialog").hide();
+        $(document).off("keydown.certDetail");
+    };
+    $("#certDetailDialog").on("click", function(e){ if (e.target === this) closeCertificateDetails(); });
+
+    function setSelectedCertAsFallbackCertificate(name){
+        $.cjax({
+            url: "/api/cert/setDefault",
+            method: "POST",
+            data: {certname: name},
+            success: function(data){
+                if (data.error != undefined){
+                    msgbox(data.error, false, 5000);
+                    return;
+                }
+                msgbox("Fallback certificate set to " + name);
+                closeCertificateDetails();
+                initManagedDomainCertificateList();
+            }
         });
     }
 
+    function handleCertDownload(certName){
+        $.get("/api/cert/download?seek=true&certname=" + encodeURIComponent(certName), function(data){
+            if (data.error != undefined){
+                msgbox(data.error, false);
+            }else{
+                window.open("/api/cert/download?certname=" + encodeURIComponent(certName));
+            }
+        });
+    }
 
-    function deleteCertificate(domain){
-        wmConfirm("Confirm delete certificate for " + domain + " ?", function(ok){
+    function deleteCertificate(name){
+        wmConfirm("Delete the certificate " + name + " and its key?", function(ok){
             if (!ok) return;
             $.cjax({
                 url: "/api/cert/delete",
                 method: "POST",
-                data: {domain: domain},
+                data: {domain: name},
                 success: function(data){
                     if (data.error != undefined){
                         msgbox(data.error, false, 5000);
                     }else{
+                        msgbox("Certificate deleted");
+                        closeCertificateDetails();
                         initManagedDomainCertificateList();
-                        initDefaultKeypairCheck();
                     }
                 }
             });
-        });
-        
-    }
-
-    //List the stored certificates
-    /* Show and change which DNS credential set each certificate uses */
-    let certDnsBindings = {};
-    function escapeCertHTML(s){
-        return $("<div>").text(s == undefined ? "" : String(s)).html();
-    }
-
-    function renderDnsChallengeCell(filename, useDNS){
-        let b = certDnsBindings[filename];
-        if (b && b.profileId){
-            if (b.missing){
-                return `<i class="red exclamation triangle icon"></i> Missing credential set`;
-            }
-            return `<i class="green check icon"></i> <i class="key icon"></i>${escapeCertHTML(b.profileName)}`;
-        }
-        if (useDNS){
-            return `<i class="red exclamation triangle icon"></i> No credential set`;
-        }
-        return `<i class="red times icon"></i>`;
+        }, {danger: true, okText: "Delete"});
     }
 
     function openCertChallengeSettings(filename){
@@ -368,312 +430,207 @@
         openTabById("dnscreds");
     }
 
-    // Key of a certificate, with a warning for ECDSA P-256 keys
-    function renderCertKeyCell(k){
-        if (!k || !k.key){
-            return "";
-        }
-        let cell = `<span style="white-space: nowrap;">${htmlEscape(k.key)}</span>`;
-        if (k.caKeyP256){
-            cell += ` <span class="ui mini red basic label" title="This certificate or a CA in its chain has an ECDSA P-256 key. Chrome stops trusting certificates from ECDSA P-256 CAs on March 15, 2027. Renew it with an ECDSA P-384 or RSA key (System &gt; Settings &gt; Advanced Settings &gt; Certificate Key Type), or get one from a CA without a P-256 key.">P-256 CA</span>`;
-        }else if (k.keyP256){
-            cell += ` <span class="ui mini orange basic label" title="Google and Mozilla recommend moving server keys off ECDSA P-256. Renew it with an ECDSA P-384 or RSA key (System &gt; Settings &gt; Advanced Settings &gt; Certificate Key Type).">Replace P-256</span>`;
-        }
-        if (!k.chainKnown){
-            cell += ` <i class="grey info circle icon" title="The file has no CA certificate, so the CA's key could not be checked."></i>`;
-        }
-        return cell;
-    }
+    /* Renewal through ACME */
 
-    function initManagedDomainCertificateList(){
-        //Load bindings first; render the list even if that fails
-        $.get("/api/acme/dnsProfiles/bindings", function(bindings){
-            certDnsBindings = (bindings && bindings.error == undefined) ? bindings : {};
-        }).always(function(){
-            renderManagedDomainCertificateList();
-        });
-    }
-
-    function renderManagedDomainCertificateList(){
-        $.get("/api/cert/list?date=true", function(data){
-            if (data.error != undefined){
-                msgbox(data.error, false, 5000);
-            }else{
-                $("#certifiedDomainList").html("");
-                data.sort((a,b) => {
-                    return a.Domain > b.Domain
-                });
-                data.forEach(entry => {
-                    let isExpired = entry.RemainingDays <= 0;
-                    let entryDomainRenewKey = entry.Filename; 
-                    if (entryDomainRenewKey.includes("_.")){
-                        entryDomainRenewKey = entryDomainRenewKey.replace("_.","*.");
-                    }
-                    $("#certifiedDomainList").append(`<tr>
-                        <td><a style="cursor: pointer;" title="Download certificate" onclick="handleCertDownload(${jsArg(entry.Filename)});">${htmlEscape(entry.Domain)}</a></td>
-                        <td>${htmlEscape(entry.Filename)}</td>
-                        <td>${htmlEscape(entry.LastModifiedDate)}</td>
-                        <td class="${isExpired?"expired":"valid"} certdate">${htmlEscape(entry.ExpireDate)} (${!isExpired?entry.RemainingDays+" days left":"Expired"})</td>
-                        <td>${renderCertKeyCell(entry.Keys)}</td>
-                        <td>${entry.IsFallback?"<i class='green check icon'></i>":""}</td>
-                        <td>${renderDnsChallengeCell(entry.Filename, entry.UseDNS)}</td>
-                        <td>
-                            <button title="Set as Default / Fallback Certificate" class="ui mini basic button ${(entry.IsFallback?"disabled":"")} " onclick="setSelectedCertAsFallbackCertificate(${jsArg(entry.Filename)});"><i class="ui blue home icon"></i> Set Fallback</button>
-                            <button title="Renew Certificate" class="ui mini basic icon button renewButton" onclick="renewCertificate(${jsArg(entryDomainRenewKey)}, ${jsArg(entry.UseDNS)}, this);"><i class="ui green refresh icon"></i></button>
-                            <button title="Challenge / DNS Credentials" class="ui mini basic icon button" onclick="openCertChallengeSettings(${jsArg(entry.Filename)});"><i class="ui yellow key icon"></i></button>
-                            <button title="Delete key-pair" class="ui mini basic icon red button" onclick="deleteCertificate(${jsArg(entry.Filename)});"><i class="ui red trash icon"></i></button>
-                        </td>
-                    </tr>`);
-                });
-
-                if (data.length == 0){
-                    $("#certifiedDomainList").append(`<tr>
-                        <td colspan="8"><i class="ui times red circle icon"></i> No valid keypairs found</td>
-                    </tr>`);
-                }
+    function renewCertificate(domain, dns, btn=undefined){
+        let defaultCA = $("#defaultCA").length ? $("#defaultCA").dropdown("get value") : "";
+        if (!defaultCA || defaultCA.trim() == ""){
+            defaultCA = "Let's Encrypt";
+        }
+        msgbox("Requesting the certificate from " + defaultCA + "...");
+        let original = "";
+        if (btn != undefined){
+            original = $(btn).html();
+            $(btn).addClass("disabled").html(`<i class="ui loading spinner icon"></i>`);
+        }
+        obtainCertificate(domain, dns, defaultCA.trim(), function(succ){
+            if (btn != undefined){
+                $(btn).removeClass("disabled").html(succ ? `<i class="ui green check icon"></i>` : `<i class="ui red times icon"></i>`);
+                setTimeout(function(){ $(btn).html(original); }, 3000);
             }
-        })
-    }
-    initManagedDomainCertificateList();
-    tabSwitchEventBind["cert"] = initManagedDomainCertificateList;
-
-    function handleDomainUploadByKeypress(){
-        handleDomainKeysUpload(function(){
-            $("#certUploadingDomain").text($("#certdomain").val().trim());
-            //After uploaded, reset the file selector
-            document.getElementById('pubkeySelector').value = '';
-            document.getElementById('prikeySelector').value = '';
-            document.getElementById('certdomain').value = '';
-            $("#certdomain").attr("placeholder", "");
-            uploadPendingPublicKey = undefined;
-            uploadPendingPrivateKey = undefined;
-            $("#certPendingFiles").val("");
-            certAddArea.reset();
-
-            //Show succ
-            $("#certUploadSuccMsg").stop().finish().slideDown("fast").delay(3000).slideUp("fast");
             initManagedDomainCertificateList();
         });
     }
 
-    function handleCertDownload(certName){
-        $.get("/api/cert/download?seek=true&certname=" + certName, function(data){
-            if (data.error != undefined){
-                //Error resolving certificate
-                msgbox(data.error, false);
-            }else{
-                //Continue to download  
-                window.open("/api/cert/download?certname=" + certName);
-            }
-        });
-    }
-
-    function handleDomainKeysUpload(callback=undefined){
-        let domain = $("#certdomain").val();
-        if (domain.trim() == ""){
-            //Check if placeholder has value
-            if ($("#certdomain").attr("placeholder").trim() != ""){
-                domain = $("#certdomain").attr("placeholder").trim();
-            }else{
-                domain = undefined;
-            }
-
-            if (domain == undefined || domain.trim() == "") {
-                msgbox("Missing domain", false, 5000);
+    // Requests a certificate for one domain from the ACME CA
+    function obtainCertificate(domains, dns, usingCa = "Let's Encrypt", callback=undefined) {
+        let done = function(ok){ if (callback != undefined){ callback(ok); } };
+        $.get("/api/acme/autoRenew/email", function(email){
+            if (!email){
+                msgbox("Cannot get a certificate: the ACME email is not set", false, 8000);
+                done(false);
                 return;
             }
-        }
-        if (uploadPendingPublicKey && uploadPendingPrivateKey && typeof uploadPendingPublicKey === 'object' && typeof uploadPendingPrivateKey === 'object') {
-            const publicKeyForm = new FormData();
-            const csrfToken = document.querySelector('meta[name="waymark.csrf.Token"]').getAttribute("content");
-
-            publicKeyForm.append('file', uploadPendingPublicKey, 'publicKey');
-
-            const privateKeyForm = new FormData();
-            privateKeyForm.append('file', uploadPendingPrivateKey, 'privateKey');
-
-            const publicKeyRequest = new XMLHttpRequest();
-            publicKeyRequest.open('POST', '/api/cert/upload?ktype=pub&domain=' + domain);
-            publicKeyRequest.setRequestHeader('X-CSRF-Token', csrfToken);
-            publicKeyRequest.onreadystatechange = function() {
-            if (publicKeyRequest.readyState === XMLHttpRequest.DONE) {
-                if (publicKeyRequest.status !== 200) {
-                    msgbox('Error uploading public key: ' + publicKeyRequest.statusText, false, 5000);
-                }
-
-                if (callback != undefined){
-                    callback();
-                }
-                
+            if (domains.includes(",")){
+                msgbox("Renew certificates with several domains on ACME and Auto-Renew", false, 6000);
+                done(false);
+                return;
             }
+            let filename = domains.replaceAll("*", "_");
+            let requestCert = function(caURL="", skipTLSValue=false){
+                $.ajax({
+                    url: "/api/acme/obtainCert",
+                    method: "GET",
+                    data: {domains: domains, filename: filename, email: email, ca: usingCa, caURL: caURL, skipTLS: skipTLSValue, dns: dns},
+                    success: function(response){
+                        if (response.error){
+                            msgbox(response.error, false, 12000);
+                            done(false);
+                        }else{
+                            msgbox("Certificate installed");
+                            done(true);
+                        }
+                    },
+                    error: function(){
+                        msgbox("The certificate request failed", false, 8000);
+                        done(false);
+                    }
+                });
             };
-            publicKeyRequest.send(publicKeyForm);
-
-            const privateKeyRequest = new XMLHttpRequest();
-            privateKeyRequest.open('POST', '/api/cert/upload?ktype=pri&domain=' + domain);
-            privateKeyRequest.setRequestHeader('X-CSRF-Token', csrfToken);
-            privateKeyRequest.onreadystatechange = function() {
-            if (privateKeyRequest.readyState === XMLHttpRequest.DONE) {
-                if (privateKeyRequest.status !== 200) {
-                    msgbox('Error uploading private key: ' + privateKeyRequest.statusText, false, 5000);
-                }
-                if (callback != undefined){
-                    callback();
-                }
-            }
-            };
-            privateKeyRequest.send(privateKeyForm);
-        } else {
-            msgbox('One or both of the files is missing or not a file object');
-        }
-    }
-
-    //Handlers for selecting domain based key pairs
-    //ktype = {"pub" / "pri"}
-    function handleFileSelect(event, ktype="pub") {
-        const file = event.target.files[0];
-        if (ktype == "pub"){
-            uploadPendingPublicKey = file;
-            getPossibleCommonNameFromSelectedCertificate();
-        }else if (ktype == "pri"){
-            uploadPendingPrivateKey = file;
-        }
-        // Chosen files are tracked as unsaved changes until uploaded
-        $("#certPendingFiles").val([uploadPendingPublicKey, uploadPendingPrivateKey].map(f => f ? f.name : "").join("|")).trigger("change");
-    }
-
-    // "Add a certificate" is kept by uploading it
-    var certAddArea = wmTrackChanges("#certAddAccordion", {saveButton: "#certUploadBtn, #certPasteUploadBtn", onDiscard: function(){
-        $("#pubkeySelector, #prikeySelector").val("");
-        uploadPendingPublicKey = undefined;
-        uploadPendingPrivateKey = undefined;
-    }});
-    setTimeout(function(){ certAddArea.reset(); }, 300);
-
-    function initDefaultKeypairCheck(){
-        $.get("/api/cert/checkDefault", function(data){
-            let tick = `<i class="ui green checkmark icon"></i>`;
-            let cross = `<i class="ui red times icon"></i>`;
-            $("#pubkeyExists").html(data.DefaultPubExists?tick:cross);
-            $("#prikeyExists").html(data.DefaultPriExists?tick:cross);
-        });
-    }
-    initDefaultKeypairCheck();
-
-    function togglePasteCertInterface() {
-        const pasteArea = $("#certPasteArea");
-        const uploadFields = $("#pubkeySelector, #prikeySelector").closest('.field');
-
-        if (pasteArea.is(':visible')) {
-            pasteArea.slideUp("fast");
-            uploadFields.show();
-            $(".showOnlyInCertUploadMode").show();
-            // Clear paste textareas
-            $("#pubkeyPasteContent").val('');
-            $("#prikeyPasteContent").val('');
-        } else {
-            pasteArea.slideDown("fast");
-            uploadFields.hide();
-            $(".showOnlyInCertUploadMode").hide();
-        }
-    }
-
-    // Extract common name from pasted certificate using backend API
-    function extractCommonNameFromPastedCert() {
-        const certContent = $("#pubkeyPasteContent").val().trim();
-        
-        if (certContent === '') {
-            return;
-        }
-        
-        // Send certificate content to backend for parsing
-        $.cjax({
-            url: '/api/cert/getCommonName',
-            method: 'POST',
-            data: { cert: certContent },
-            success: function(data) {
-                if (data.error !== undefined) {
-                    // Ignore errors while pasting
-                    console.log('Error parsing certificate:', data.error);
-                } else if (data && typeof data === 'string') {
-                    let commonName = data.trim();
-                    
-                    // Empty common name: nothing to set
-                    if (commonName === '') {
+            if (usingCa == "custom"){
+                $.get("/api/acme/autoRenew/ca", function(data){
+                    if (data.url == undefined || data.url.trim() == ""){
+                        msgbox("The custom ACME URL is not set", false);
+                        done(false);
                         return;
                     }
-                    
-                    // Handle wildcard certificates: trim off the wildcard subdomain part
-                    // e.g., *.example.com -> example.com, *.b.c.com -> b.c.com
-                    if (commonName.startsWith('*.')) {
-                        commonName = commonName.substring(2);
-                    }
-                    
-                    // Set the domain field with the processed common name
-                    $("#certdomain").val(commonName);
-                }
-            },
-            error: function(xhr) {
-                // Ignore errors
-                console.log('Error parsing certificate');
+                    requestCert(data.url.trim(), data.skipTLS);
+                });
+            }else{
+                requestCert();
             }
         });
     }
 
-    function handlePasteInBrowserAndUpload() {
-        const pubkeyContent = $("#pubkeyPasteContent").val().trim();
-        const prikeyContent = $("#prikeyPasteContent").val().trim();
-        
-        // Validate inputs
-        if (pubkeyContent === '' || prikeyContent === '') {
-            msgbox('Please paste both public key and private key content', false, 5000);
-            return;
+    /* Adding a certificate */
+
+    var certAddArea = wmTrackChanges("#certAddForm", {saveButton: "#certSaveBtn", onDiscard: resetCertificateUpload});
+
+    function currentCertSource(){
+        return $("#certAddForm input[name=certSource]:checked").val();
+    }
+
+    $("#certAddForm input[name=certSource]").on("change", function(){
+        let src = currentCertSource();
+        $("#certAddForm .certSourcePane").each(function(){ $(this).toggle($(this).attr("data-source") == src); });
+        invalidateCertCheck();
+    });
+    $("#certAddForm").find("input[type=file], textarea, #pfxPasswordInput").on("change input", invalidateCertCheck);
+
+    function invalidateCertCheck(){
+        certChecked = false;
+        $("#certSaveBtn").addClass("disabled");
+    }
+
+    // FormData for /api/cert/import, or a message saying what is missing
+    function buildCertUpload(preview){
+        let fd = new FormData();
+        let src = currentCertSource();
+        if (src == "files"){
+            let cert = $("#certFileInput")[0].files[0];
+            if (!cert){ return "Choose the certificate file"; }
+            fd.append("cert", cert);
+            let key = $("#keyFileInput")[0].files[0];
+            if (key){ fd.append("key", key); }
+        }else if (src == "paste"){
+            if ($("#certPasteInput").val().trim() == ""){ return "Paste the certificate"; }
+            fd.append("cert", $("#certPasteInput").val());
+            fd.append("key", $("#keyPasteInput").val());
+        }else{
+            let pfx = $("#pfxFileInput")[0].files[0];
+            if (!pfx){ return "Choose the PFX file"; }
+            fd.append("pfx", pfx);
+            fd.append("password", $("#pfxPasswordInput").val());
         }
-        
-        // Get domain from input
-        let domain = $("#certdomain").val().trim();
-        if (domain === '') {
-            // Check if placeholder has value
-            if ($("#certdomain").attr("placeholder").trim() !== '') {
-                domain = $("#certdomain").attr("placeholder").trim();
-            } else {
-                msgbox("Missing domain", false, 5000);
-                return;
-            }
-        }
-        
-        // Convert text content to File objects
-        const publicKeyBlob = new Blob([pubkeyContent], { type: 'text/plain' });
-        const privateKeyBlob = new Blob([prikeyContent], { type: 'text/plain' });
-        
-        const publicKeyFile = new File([publicKeyBlob], 'publicKey.pem', { type: 'text/plain' });
-        const privateKeyFile = new File([privateKeyBlob], 'privateKey.key', { type: 'text/plain' });
-        
-        uploadPendingPublicKey = publicKeyFile;
-        uploadPendingPrivateKey = privateKeyFile;
-        
-        // Reuse the existing upload logic
-        handleDomainKeysUpload(function() {
-            $("#certUploadingDomain").text(domain);
-            
-            // Clear the paste textareas
-            $("#pubkeyPasteContent").val('');
-            $("#prikeyPasteContent").val('');
-            $("#certdomain").val('');
-            $("#certdomain").attr("placeholder", "");
-            
-            uploadPendingPublicKey = undefined;
-            uploadPendingPrivateKey = undefined;
-            
-            // Hide paste area and show upload fields again
-            togglePasteCertInterface();
-            $("#certPendingFiles").val("");
-            certAddArea.reset();
-            
-            // Show success message
-            $("#certUploadSuccMsg").stop().finish().slideDown("fast").delay(3000).slideUp("fast");
-            
-            initManagedDomainCertificateList();
+        fd.append("name", $("#certNameInput").val().trim());
+        fd.append("preview", preview ? "true" : "false");
+        fd.append("replace", $("#certReplaceCheckbox")[0].checked ? "true" : "false");
+        return fd;
+    }
+
+    function postCertUpload(fd, callback){
+        $.ajax({
+            url: "/api/cert/import",
+            method: "POST",
+            data: fd,
+            processData: false,
+            contentType: false,
+            headers: {"X-CSRF-Token": document.querySelector('meta[name="waymark.csrf.Token"]').getAttribute("content")},
+            success: callback,
+            error: function(xhr){ callback({error: "Upload failed (" + xhr.status + ")"}); }
         });
     }
+
+    function renderCertPreview(s){
+        let warn = s.warnings.length
+            ? `<div class="ui small yellow message"><ul class="list">${s.warnings.map(w => `<li>${htmlEscape(w)}</li>`).join("")}</ul></div>`
+            : `<div class="ui small green message"><i class="check icon"></i>The key matches the certificate and the chain is trusted.</div>`;
+        $("#certPreview").html(`<div class="certPreviewGrid">
+                <div>Host names</div><div class="certMono">${s.names.map(htmlEscape).join(", ")}</div>
+                <div>Issuer</div><div>${htmlEscape(s.issuer)}</div>
+                <div>Valid until</div><div>${htmlEscape(fmtDateTime(s.notAfter))}</div>
+                <div>Key</div><div>${htmlEscape(s.key)}</div>
+                <div>CA certificates</div><div>${s.chain}</div>
+            </div>${warn}`).show();
+    }
+
+    window.checkCertificateUpload = function(){
+        let fd = buildCertUpload(true);
+        if (typeof fd == "string"){
+            msgbox(fd, false, 4000);
+            return;
+        }
+        $("#certCheckBtn").addClass("loading disabled");
+        postCertUpload(fd, function(s){
+            $("#certCheckBtn").removeClass("loading disabled");
+            if (s.error != undefined){
+                $("#certPreview").html(`<div class="ui small red message"><i class="times circle icon"></i>${htmlEscape(s.error)}</div>`).show();
+                invalidateCertCheck();
+                return;
+            }
+            if ($("#certNameInput").val().trim() == ""){
+                $("#certNameInput").val(s.name);
+            }
+            renderCertPreview(s);
+            $("#certReplaceField").toggle(s.exists);
+            certChecked = true;
+            $("#certSaveBtn").removeClass("disabled");
+        });
+    };
+
+    window.saveCertificateUpload = function(){
+        if (!certChecked){
+            return;
+        }
+        let fd = buildCertUpload(false);
+        if (typeof fd == "string"){
+            msgbox(fd, false, 4000);
+            return;
+        }
+        $("#certSaveBtn").addClass("loading disabled");
+        postCertUpload(fd, function(s){
+            $("#certSaveBtn").removeClass("loading");
+            if (s.error != undefined){
+                msgbox(s.error, false, 8000);
+                $("#certSaveBtn").removeClass("disabled");
+                return;
+            }
+            msgbox("Certificate " + s.name + " saved");
+            resetCertificateUpload();
+            certAddArea.reset();
+            initManagedDomainCertificateList();
+        });
+    };
+
+    function resetCertificateUpload(){
+        $("#certFileInput, #keyFileInput, #pfxFileInput").val("");
+        $("#certPasteInput, #keyPasteInput, #pfxPasswordInput, #certNameInput").val("");
+        $("#certReplaceCheckbox").prop("checked", false);
+        $("#certReplaceField, #certPreview").hide();
+        invalidateCertCheck();
+    }
+
+    initManagedDomainCertificateList();
+    tabSwitchEventBind["cert"] = initManagedDomainCertificateList;
+    setTimeout(function(){ certAddArea.reset(); certFallbackArea.reset(); }, 300);
 </script>

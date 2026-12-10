@@ -664,7 +664,12 @@
                         <div class="certOverviewLabel"><i class="red times circle icon"></i>Expired</div>
                         <div class="certOverviewValue" id="certExpired">-</div>
                     </div>
+                    <div class="certOverviewItem">
+                        <div class="certOverviewLabel"><i class="red exclamation triangle icon"></i>Renewals Failed</div>
+                        <div class="certOverviewValue" id="certRenewFailed">-</div>
+                    </div>
                 </div>
+                <div id="certPanelProblems" style="margin-top: 0.8em; display: none;"></div>
             </div>
     </div>
     <div class="zrTile" data-panel="waf" data-size="full">
@@ -1080,16 +1085,31 @@
         SSL / TLS Overview
     */
     function updateCertOverview(){
-        $.get("/api/cert/list?date=true", function(data){
-            if (!data || data.error != undefined || !Array.isArray(data)){
+        $.get("/api/cert/overview", function(data){
+            if (!data || data.error != undefined || !Array.isArray(data.certs)){
                 return;
             }
-            let total = data.length;
-            let expired = data.filter(cert => cert.RemainingDays <= 0).length;
-            let expiringSoon = data.filter(cert => cert.RemainingDays > 0 && cert.RemainingDays <= 30).length;
-            $("#certTotal").text(total);
-            $("#certExpiringSoon").text(expiringSoon);
-            $("#certExpired").text(expired);
+            let certs = data.certs;
+            let now = Date.now() / 1000;
+            let expired = certs.filter(c => c.notAfter <= now);
+            let soon = certs.filter(c => c.notAfter > now && (c.renewal ? c.renewal.dueAt <= now : c.remainingDays <= 30));
+            let failed = certs.filter(c => c.renewal && c.renewal.record && c.renewal.record.lastError);
+            $("#certTotal").text(certs.length);
+            $("#certExpiringSoon").text(soon.length);
+            $("#certExpired").text(expired.length);
+            $("#certRenewFailed").text(failed.length);
+            let problems = [];
+            failed.forEach(c => problems.push(`Renewing ${htmlEscape(c.name)} failed: ${htmlEscape(c.renewal.record.lastError)}`));
+            expired.forEach(c => problems.push(`${htmlEscape(c.name)} has expired`));
+            if ((data.generatedFor || []).length){
+                problems.push(`No certificate covers ${htmlEscape(data.generatedFor.join(", "))}`);
+            }
+            let box = $("#certPanelProblems");
+            if (problems.length){
+                box.html(problems.slice(0, 4).map(p => `<div><i class="red exclamation triangle icon"></i>${p}</div>`).join("") + `<a href="#" onclick="openTabById('cert'); return false;">Open Installed Certificates</a>`).show();
+            }else{
+                box.hide();
+            }
         });
     }
 

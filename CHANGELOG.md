@@ -9,6 +9,29 @@ This file lists Waymark Proxy's changes.
 - **MAJOR** (2.0.0): changes that need action when upgrading.
 - The version lives in `src/version_custom.go` (`PRODUCT_VERSION`). Release tags are `v<version>` (`v1.0.0`); CI refuses a tag that doesn't match the version built into the binary.
 
+## 3.11.0
+
+**New**
+- **Certificates > TLS Settings** holds the TLS profile, its exceptions, refused handshakes and the certificate key type, which were under Proxy > Listeners > Advanced Settings.
+- **Installed Certificates** has Source (ACME with its CA, uploaded, or self-signed by Waymark), Renewal and Used by columns, and expiry turns amber once a certificate is due for renewal. Clicking a certificate shows its host names, issuer, chain, key, serial, SHA-256 fingerprint, the host names it is served for and, for ACME certificates, the next renewal, the CA's renewal window and the last attempt with its error.
+- **Fallback certificate** can be chosen, or removed, in one place on Installed Certificates. Host names of proxy rules that no certificate covers are listed there.
+- **Adding a certificate** checks it first and shows its host names, issuer, expiry, key and problems before Save. PEM files (separate or one bundle with the key), pasted PEM text and PFX/PKCS#12 files with a password are accepted. The key must match the certificate, expired and CA certificates are refused, the chain is put in order, and a missing intermediate or a chain the system does not trust is pointed out. A stored certificate is replaced only when you say so. The intermediate certificate conversion tool is no longer needed and is removed.
+- The rule editor's TLS page has a **Served Certificate** column: the certificate each host name gets, its expiry, and a warning when it does not cover the name.
+- **ACME Renewal Information (ARI):** Waymark asks the CA when to renew each certificate and renews in that window, which lets the CA move renewals earlier, e.g. before a revocation. Renewals tell the CA which certificate they replace.
+- The Status page's SSL/TLS panel counts failed renewals and names failed, expired and missing certificates.
+- **Destination certificate checks:** a destination's certificate can be checked against a CA you provide or pinned by its SHA-256 fingerprint, besides the system's CAs or no check. **Read the destination's certificate** shows the certificates it sends, to pin one or trust its CA. Health checks use the same check.
+- The ACME tool shows when a certificate was issued (where it was saved, its names, expiry and key) and offers **Done** to close it or **Get another certificate**.
+
+**Changes**
+- ACME certificates renew when a third of their lifetime is left, at most `-earlyrenew` days (30) before they expire; certificates with short lifetimes no longer wait until 30 days before expiry, which could be after they expired. The renewal check stays daily (`-autorenew`).
+- "Renew all certificates" renews only certificates Waymark got through ACME. Uploaded and self-signed certificates were sent to the CA when they neared expiry; select them explicitly to keep that.
+- Certificates are kept in memory and read again only when their files change, instead of on every TLS handshake. A certificate that cannot be loaded is logged once and shown on Installed Certificates.
+- A certificate is no longer matched by its issuer's name: a certificate whose CA's name equals the requested host name was served for it. Certificates without subject alternative names still match their common name.
+- Deleting a certificate also deletes its ACME renewal settings, and clears it as the fallback.
+
+**Fixes**
+- Editing a destination address that starts with http:// or https:// raised a script error.
+
 ## 3.10.0
 
 **New**

@@ -3,6 +3,7 @@ package loadbalance
 import (
 	"encoding/json"
 	"errors"
+	"github.com/rtadams89/waymark-proxy/mod/upstreamtls"
 	"net/http"
 	"net/url"
 	"strings"
@@ -39,6 +40,7 @@ func (u *Upstream) StartProxy(tlsServerName string) error {
 
 	proxy := dpcore.NewDynamicProxyCore(path, "", &dpcore.DpcoreOptions{
 		IgnoreTLSVerification:   u.SkipCertValidations,
+		Trust:                   u.Trust(),
 		FlushInterval:           100 * time.Millisecond,
 		ResponseHeaderTimeout:   u.RespTimeout,
 		MaxConcurrentConnection: u.MaxConn,
@@ -86,4 +88,9 @@ func ValidTLSVerifyName(v string) bool {
 		return true
 	}
 	return false
+}
+
+// Trust is the upstream's CA or pinned certificate.
+func (u *Upstream) Trust() upstreamtls.Trust {
+	return upstreamtls.Trust{CA: u.TLSTrustedCA, Pin: u.TLSPinnedSHA256}
 }

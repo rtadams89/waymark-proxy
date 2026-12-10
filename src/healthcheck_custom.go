@@ -59,6 +59,7 @@ func refreshHealthCheckTargets() {
 					Addr:          origin.OriginIpOrDomain,
 					RequireTLS:    origin.RequireTLS,
 					SkipTLSVerify: origin.SkipCertValidations,
+					Trust:         origin.Trust(),
 					TLSServerName: healthCheckTLSName(ep.RootOrMatchingDomain, origin),
 				},
 				Config: *cfg,

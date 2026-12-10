@@ -23,6 +23,10 @@
         #obtainProgress .progressLine.warning{ color: #c78e00; }
         #obtainProgress .progressLine.error{ color: #db2828; }
         #obtainProgress .progressElapsed{ float: right; opacity: 0.7; }
+        #newCertForm.obtainFinished .field{
+          opacity: 0.55;
+          pointer-events: none;
+        }
         .disabled.table{
           opacity: 0.5;
           pointer-events: none;
@@ -160,6 +164,14 @@
       <b id="obtainProgressTitle">Requesting the certificate</b>
       <span id="obtainProgressElapsed" class="progressElapsed"></span>
       <div id="obtainProgressLog" class="progressLog"></div>
+    </div>
+    <div id="obtainDone" class="ui green message" style="display:none;">
+      <div class="header"><i class="check circle icon"></i> Certificate installed</div>
+      <div id="obtainDoneDetails" style="margin-top: 0.6em;"></div>
+      <div style="margin-top: 1em;">
+        <button id="obtainDoneClose" class="ui green button" onclick="closeAcmePanel();"><i class="check icon"></i> Done</button>
+        <button class="ui basic button" onclick="startAnotherCertificate();"><i class="plus icon"></i> Get another certificate</button>
+      </div>
     </div>
   </div>
   <div class="ui divider"></div>
@@ -442,7 +454,7 @@
       });
     }
 
-    function finishObtainProgress(succ, message=""){
+    function finishObtainProgress(succ, message="", filename=""){
       clearInterval(obtainProgressPoller);
       clearInterval(obtainElapsedTimer);
       obtainProgressPoller = null;
@@ -457,13 +469,52 @@
           if (message != ""){
             addProgressLine(Date.now(), "error", message);
           }
+          addProgressLine(Date.now(), "info", "Nothing was changed. Fix the problem above and click Get Certificate to try again.");
         }
         $("#obtainProgressElapsed").text(formatElapsed(Date.now() - obtainProgressStarted));
         obtainInProgress = false;
         parent.unlockSideWrapper();
         $("#obtainButton").removeClass("loading").removeClass("disabled");
         $("#acmeCancelButton").removeClass("disabled");
+        if (succ){
+          showObtainDone(filename);
+        }
       });
+    }
+
+    // The request finished: the form is closed and the panel offers Done
+    function showObtainDone(filename){
+      $("#newCertForm").addClass("obtainFinished");
+      $("#obtainButton").hide();
+      $("#acmeCancelButton").html(`<i class="check icon"></i> Close`);
+      if (typeof parent.initManagedDomainCertificateList == "function"){
+        parent.initManagedDomainCertificateList();
+      }
+      $("#obtainDoneDetails").text("Saved as " + filename + ".");
+      $("#obtainDone").show();
+      $.get("/api/cert/overview?name=" + encodeURIComponent(filename), function(c){
+        if (!c || c.error != undefined){
+          return;
+        }
+        let renew = c.renewal && c.renewal.dueAt ? " Waymark renews it around " + new Date(c.renewal.dueAt * 1000).toLocaleDateString() + " when auto-renew is on." : "";
+        $("#obtainDoneDetails").text("Saved as " + c.name + " for " + c.names.join(", ") + ". Valid until " + new Date(c.notAfter * 1000).toLocaleString() + ", " + c.keys.key + " key, issued by " + c.issuer + "." + renew);
+      });
+      $("#obtainDone")[0].scrollIntoView({behavior: "smooth", block: "center"});
+      $("#obtainDoneClose").focus();
+    }
+
+    function closeAcmePanel(){
+      parent.hideSideWrapper();
+    }
+
+    function startAnotherCertificate(){
+      $("#obtainDone").hide();
+      $("#obtainProgress").hide();
+      $("#newCertForm").removeClass("obtainFinished");
+      $("#obtainButton").show();
+      $("#acmeCancelButton").html(`<i class="remove icon"></i> Cancel`);
+      $("#domainsInput").val("").focus();
+      $("#filenameInput").val("");
     }
 
     // Button click event handler for obtaining certificate
@@ -482,8 +533,8 @@
             finishObtainProgress(false, "Saving the DNS challenge settings failed");
             return;
           }
-          obtainCertificate(function(succ, message){
-            finishObtainProgress(succ, message);
+          obtainCertificate(function(succ, message, filename){
+            finishObtainProgress(succ, message, filename);
           });
         });
       });
@@ -758,9 +809,7 @@
             parent.msgbox(response.error, false, 12000);
             if (callback != undefined){callback(false);}
           } else {
-            parent.msgbox("Certificate renewed successfully");
-            parent.initManagedDomainCertificateList();
-            if (callback != undefined){callback(true);}
+            if (callback != undefined){callback(true, "", filename);}
           }
         },
         error: function() {
@@ -775,9 +824,7 @@
               }else if (state.done){
                 clearInterval(waitForServer);
                 if (state.error == undefined || state.error == ""){
-                  parent.msgbox("Certificate renewed successfully");
-                  parent.initManagedDomainCertificateList();
-                  if (callback != undefined){callback(true);}
+                  if (callback != undefined){callback(true, "", filename);}
                 }else{
                   parent.msgbox(state.error, false, 12000);
                   if (callback != undefined){callback(false);}

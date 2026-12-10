@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"github.com/rtadams89/waymark-proxy/mod/upstreamtls"
 	"io"
 	"log"
 	"net"
@@ -95,10 +96,11 @@ type ResponseRewriteRuleSet struct {
 }
 
 type DpcoreOptions struct {
-	IgnoreTLSVerification   bool          // disables upstream TLS verification
-	FlushInterval           time.Duration // flush interval of normal responses; streams flush immediately
-	MaxConcurrentConnection int           // maximum concurrent connections to the upstream
-	ResponseHeaderTimeout   int64         // milliseconds; 0 for the default
+	IgnoreTLSVerification   bool              // disables upstream TLS verification
+	Trust                   upstreamtls.Trust // a CA or pinned certificate the upstream is checked with instead
+	FlushInterval           time.Duration     // flush interval of normal responses; streams flush immediately
+	MaxConcurrentConnection int               // maximum concurrent connections to the upstream
+	ResponseHeaderTimeout   int64             // milliseconds; 0 for the default
 	DevelopmentMode         bool
 	UpstreamTLSServerName   string // TLS SNI and verification name for HTTPS upstreams; empty to derive from the upstream address
 	TLSNameMode             string // TLSNameAuto, TLSNameUpstream or TLSNameProxyHost
@@ -154,9 +156,11 @@ func NewDynamicProxyCore(target *url.URL, prepender string, dpcOptions *DpcoreOp
 		// The name in the upstream address; an IP is checked against the
 		// certificate's IP addresses
 		thisTransporter.TLSClientConfig = &tls.Config{ServerName: target.Hostname(), InsecureSkipVerify: dpcOptions.IgnoreTLSVerification}
+		dpcOptions.Trust.Apply(thisTransporter.TLSClientConfig)
 	} else if strings.EqualFold(target.Scheme, "https") && dpcOptions.TLSNameMode == TLSNameProxyHost {
 		// The name the client requested, set per request
 		thisTransporter.TLSClientConfig = &tls.Config{InsecureSkipVerify: dpcOptions.IgnoreTLSVerification}
+		dpcOptions.Trust.Apply(thisTransporter.TLSClientConfig)
 		useClientHostAsSNI = true
 	} else if strings.EqualFold(target.Scheme, "https") {
 		// A configured server name takes precedence over the upstream address
@@ -173,6 +177,7 @@ func NewDynamicProxyCore(target *url.URL, prepender string, dpcOptions *DpcoreOp
 			cfg.ServerName = ""
 			useRequestHostAsSNI = true
 		}
+		dpcOptions.Trust.Apply(cfg)
 		thisTransporter.TLSClientConfig = cfg
 	}
 

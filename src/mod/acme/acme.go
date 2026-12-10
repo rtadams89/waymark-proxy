@@ -92,7 +92,8 @@ func (a *ACMEHandler) ObtainCert(domains []string, certificateName string, email
 
 // obtainCert is ObtainCert with its messages also written to the progress
 // log progressID (none when empty).
-func (a *ACMEHandler) obtainCert(progressID string, domains []string, certificateName string, email string, caName string, caUrl string, skipTLS bool, useDNS bool, propagationTimeout int, dnsServers string, disableRecursiveNssCheck bool, disableAuthoritativeNssCheck bool) (bool, error) {
+func (a *ACMEHandler) obtainCert(progressID string, domains []string, certificateName string, email string, caName string, caUrl string, skipTLS bool, useDNS bool, propagationTimeout int, dnsServers string, disableRecursiveNssCheck bool, disableAuthoritativeNssCheck bool) (ok bool, retErr error) {
+	defer func() { recordAttempt(certificateName, retErr) }()
 	logf := func(message string, err error) {
 		a.Logf(message, err)
 		if progressID == "" {
@@ -323,6 +324,10 @@ func (a *ACMEHandler) obtainCert(progressID string, domains []string, certificat
 		Bundle:  true,
 		KeyType: CertKeyType(),
 	}
+	// A renewal names the certificate it replaces (ARI)
+	if IsACMECertificate("./conf/certs", certificateName) {
+		request.ReplacesCertID = replacesID("./conf/certs/" + certificateName + ".pem")
+	}
 
 	challengeType := "HTTP-01"
 	if useDNS {
@@ -330,6 +335,11 @@ func (a *ACMEHandler) obtainCert(progressID string, domains []string, certificat
 	}
 	logf("Requesting the certificate from the CA using the "+challengeType+" challenge", nil)
 	certificates, err := client.Certificate.Obtain(ctx, request)
+	if err != nil && request.ReplacesCertID != "" {
+		logf("The CA refused the request as a renewal of the existing certificate; requesting a new certificate", err)
+		request.ReplacesCertID = ""
+		certificates, err = client.Certificate.Obtain(ctx, request)
+	}
 	if err != nil {
 		logf("Obtain certificate failed", err)
 		return false, err

@@ -7,9 +7,12 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"sort"
 	"strings"
+	"sync"
 	"time"
 
+	"github.com/rtadams89/waymark-proxy/mod/acme"
 	"github.com/rtadams89/waymark-proxy/mod/info/logger"
 	"github.com/rtadams89/waymark-proxy/mod/utils"
 )
@@ -29,9 +32,15 @@ type HostSpecificTlsBehavior struct {
 
 type Manager struct {
 	CertStore    string         //Path where all the certs are stored
-	LoadedCerts  []*CertCache   //A list of loaded certs
 	Logger       *logger.Logger //System wide logger for debug mesage
 	FallbackCert string         // Name of the fallback/default certificate
+
+	// UsedBy maps certificate names to the host names served with them
+	UsedBy func() map[string][]string `json:"-"`
+
+	loadedMu sync.RWMutex
+	loaded   []*CertCache // leaf certificates of the store, for SNI matching
+	cache    pairCache
 
 	/* External handlers */
 	hostSpecificTlsBehavior func(serverName string) (*HostSpecificTlsBehavior, error) // Function to get host specific TLS behavior, if nil, use global TLS options
@@ -100,7 +109,6 @@ func NewManager(certStore string, logger *logger.Logger) (*Manager, error) {
 
 	thisManager := Manager{
 		CertStore:               certStore,
-		LoadedCerts:             []*CertCache{},
 		hostSpecificTlsBehavior: defaultHostSpecificTlsBehavior, //Default to no SNI and no auto HTTPS
 		Logger:                  logger,
 	}
@@ -143,68 +151,56 @@ func (m *Manager) SetHostSpecificTlsBehavior(fn func(serverName string) (*HostSp
 	m.hostSpecificTlsBehavior = fn
 }
 
-// Update domain mapping from file
+// UpdateLoadedCertList reads the store's certificates for SNI matching.
 func (m *Manager) UpdateLoadedCertList() error {
-	//Get a list of certificates from file
 	domainList, err := m.ListCertDomains()
 	if err != nil {
 		return err
 	}
+	sort.Strings(domainList)
 
-	//Load each of the certificates into memory
 	certList := []*CertCache{}
 	for _, certname := range domainList {
-		//Read their certificate into memory
 		pubKey := filepath.Join(m.CertStore, certname+".pem")
 		priKey := filepath.Join(m.CertStore, certname+".key")
-		certificate, err := tls.LoadX509KeyPair(pubKey, priKey)
+		pair, err := m.pair(pubKey, priKey)
 		if err != nil {
-			m.Logger.PrintAndLog("tls", "Certificate load failed: "+certname, err)
 			continue
 		}
-
-		for _, thisCert := range certificate.Certificate {
-			loadedCert, err := x509.ParseCertificate(thisCert)
-			if err != nil {
-				//Error pasring cert, skip this byte segment
-				m.Logger.PrintAndLog("tls", "Certificate parse failed: "+certname, err)
-				continue
-			}
-
-			thisCacheEntry := CertCache{
-				Cert:   loadedCert,
-				PubKey: pubKey,
-				PriKey: priKey,
-			}
-			certList = append(certList, &thisCacheEntry)
-		}
+		certList = append(certList, &CertCache{Cert: pair.Leaf, PubKey: pubKey, PriKey: priKey})
 	}
 
-	//Replace runtime cert array
-	m.LoadedCerts = certList
-
+	m.loadedMu.Lock()
+	m.loaded = certList
+	m.loadedMu.Unlock()
 	return nil
 }
 
-// Match cert by CN
-func (m *Manager) CertMatchExists(serverName string) bool {
-	for _, certCacheEntry := range m.LoadedCerts {
-		if certCacheEntry.Cert.VerifyHostname(serverName) == nil || certCacheEntry.Cert.Issuer.CommonName == serverName {
-			return true
-		}
+// certCovers reports whether c is valid for name; the common name counts
+// only for certificates without subject alternative names.
+func certCovers(c *x509.Certificate, name string) bool {
+	if c.VerifyHostname(name) == nil {
+		return true
 	}
-	return false
+	return len(c.DNSNames) == 0 && len(c.IPAddresses) == 0 && strings.EqualFold(c.Subject.CommonName, name)
 }
 
-// Get cert entry by matching server name, return pubKey and priKey if found
-// check with CertMatchExists before calling to the load function
+// CertMatchExists reports whether a stored certificate covers serverName.
+func (m *Manager) CertMatchExists(serverName string) bool {
+	pub, _ := m.GetCertByX509CNHostname(serverName)
+	return pub != ""
+}
+
+// GetCertByX509CNHostname returns the files of the first stored certificate
+// that covers serverName, or empty strings.
 func (m *Manager) GetCertByX509CNHostname(serverName string) (string, string) {
-	for _, certCacheEntry := range m.LoadedCerts {
-		if certCacheEntry.Cert.VerifyHostname(serverName) == nil || certCacheEntry.Cert.Issuer.CommonName == serverName {
-			return certCacheEntry.PubKey, certCacheEntry.PriKey
+	m.loadedMu.RLock()
+	defer m.loadedMu.RUnlock()
+	for _, c := range m.loaded {
+		if certCovers(c.Cert, serverName) {
+			return c.PubKey, c.PriKey
 		}
 	}
-
 	return "", ""
 }
 
@@ -247,13 +243,7 @@ func (m *Manager) GetCert(helloInfo *tls.ClientHelloInfo) (*tls.Certificate, err
 		return nil, err
 	}
 
-	//Load the cert and serve it
-	cer, err := tls.LoadX509KeyPair(pubKey, priKey)
-	if err != nil {
-		return nil, nil
-	}
-
-	return &cer, nil
+	return m.pair(pubKey, priKey)
 }
 
 // GetCertificateByHostname returns the certificate and private key for a given hostname
@@ -308,14 +298,6 @@ func (m *Manager) DefaultCertExists() bool {
 	return utils.FileExists(filepath.Join(m.CertStore, m.FallbackCert+".pem")) && utils.FileExists(filepath.Join(m.CertStore, m.FallbackCert+".key"))
 }
 
-// Check if the default cert exists returning seperate results for pubkey and prikey
-func (m *Manager) DefaultCertExistsSep() (bool, bool) {
-	if m.FallbackCert == "" {
-		return false, false
-	}
-	return utils.FileExists(filepath.Join(m.CertStore, m.FallbackCert+".pem")), utils.FileExists(filepath.Join(m.CertStore, m.FallbackCert+".key"))
-}
-
 func sanitizeCertDomain(domain string) (string, error) {
 	domain = strings.TrimSpace(domain)
 	if domain != filepath.Base(domain) {
@@ -351,6 +333,12 @@ func (m *Manager) RemoveCert(domain string) error {
 		if err != nil {
 			return err
 		}
+	}
+	os.Remove(filepath.Join(m.CertStore, domain+".json"))
+	acme.RemoveRenewalRecord(domain)
+	if m.FallbackCert == domain {
+		m.FallbackCert = ""
+		m.saveFallbackConfig()
 	}
 
 	m.UpdateLoadedCertList()

@@ -223,10 +223,7 @@
                                 data.ActiveOrigins.forEach(upstream => {
                                     let tlsIcon = "";
                                     if (upstream.RequireTLS){
-                                        tlsIcon = `<i class="green lock icon" title="TLS Mode"></i>`;
-                                        if (upstream.SkipCertValidations){
-                                            tlsIcon = `<i class="yellow lock icon" title="TLS/SSL mode without verification"></i>`
-                                        }
+                                        tlsIcon = upstreamTLSIcon(upstream);
                                     }
 
                                     let upstreamLink = `${upstream.RequireTLS?"https://":"http://"}${upstream.OriginIpOrDomain}`;
@@ -251,11 +248,9 @@
                 function newUID(){return"00000000-0000-4000-8000-000000000000".replace(/0/g,function(){return(0|Math.random()*16).toString(16)})};
                 let tlsIcon = "";
                 if (upstream.RequireTLS){
-                    tlsIcon = `<i class="green lock icon" title="TLS Mode"></i>`;
-                    if (upstream.SkipCertValidations){
-                        tlsIcon = `<i class="yellow lock icon" title="TLS/SSL mode without verification"></i>`
-                    }
+                    tlsIcon = upstreamTLSIcon(upstream);
                 }
+                let certMode = upstreamCertMode(upstream);
 
                 let url = `${upstream.RequireTLS?"https://":"http://"}${upstream.OriginIpOrDomain}`
                 let payload = encodeURIComponent(JSON.stringify(upstream));
@@ -295,11 +290,30 @@
                             <label>Require TLS<br>
                                 <small>Proxy target require HTTPS connection</small></label>
                         </div><br>
-                        <div class="ui checkbox" style="margin-top: 0.6em;">
-                            <input type="checkbox" class="skipVerificationCheckbox" ${upstream.SkipCertValidations?"checked":""}>
-                                <label>Skip Verification<br>
-                                <small>Check this if the destination uses a self-signed certificate</small></label>
-                        </div><br>
+                        <!-- How the destination's certificate is checked -->
+                        <div class="certCheckField" style="margin-top: 0.8em; ${upstream.RequireTLS?"":"display: none;"}">
+                            <input type="checkbox" class="skipVerificationCheckbox" style="display: none;" ${certMode=="skip"?"checked":""}>
+                            <p style="margin-bottom: 0.4em;">Check the destination's certificate</p>
+                            <select class="ui small dropdown certCheckMode" onchange="syncCertCheckMode('${domUID}');">
+                                <option value="system" ${certMode=="system"?"selected":""}>Trusted by the system's CAs</option>
+                                <option value="ca" ${certMode=="ca"?"selected":""}>Issued by a CA I provide</option>
+                                <option value="pin" ${certMode=="pin"?"selected":""}>Matches a pinned certificate</option>
+                                <option value="skip" ${certMode=="skip"?"selected":""}>Don't check (insecure)</option>
+                            </select>
+                            <div class="certCheckCA" style="margin-top: 0.5em; ${certMode=="ca"?"":"display: none;"}">
+                                <div class="ui form"><textarea class="trustedCA" rows="4" placeholder="-----BEGIN CERTIFICATE-----">${htmlEscape(upstream.TLSTrustedCA || "")}</textarea></div>
+                                <small>The CA certificate (PEM) that issued the destination's certificate, e.g. your internal CA. The name is still checked.</small>
+                            </div>
+                            <div class="certCheckPin" style="margin-top: 0.5em; ${certMode=="pin"?"":"display: none;"}">
+                                <div class="ui small fluid input"><input type="text" class="pinnedSHA256" placeholder="SHA-256 fingerprint" value="${htmlEscape(upstream.TLSPinnedSHA256 || "")}"></div>
+                                <small>Only this certificate is accepted, whoever issued it. Update the pin when the destination gets a new certificate.</small>
+                            </div>
+                            <small class="certCheckSkipHint" style="${certMode=="skip"?"":"display: none;"}">Traffic is encrypted, but anyone who can intercept it can pose as the destination. Pin its certificate instead.</small>
+                            <div style="margin-top: 0.5em;">
+                                <button type="button" class="ui mini basic button" onclick="peekUpstreamCert('${domUID}');"><i class="blue search icon"></i> Read the destination's certificate</button>
+                            </div>
+                            <div class="peekResult" style="margin-top: 0.5em;"></div>
+                        </div>
                         <!-- Name the upstream certificate is checked against -->
                         <div class="tlsNameField" style="margin-top: 0.8em; ${upstream.RequireTLS?"":"display: none;"}">
                             <p style="margin-bottom: 0.4em;">Check certificate name against</p>
@@ -443,7 +457,8 @@
                 
                 //Get the updated settings if any
                 let requireTLS = $(upstream).find(".reqTLSCheckbox")[0].checked;
-                let skipTLSVerification = $(upstream).find(".skipVerificationCheckbox")[0].checked;
+                let certMode = $(upstream).find(".certCheckMode").val() || "system";
+                let skipTLSVerification = certMode == "skip";
                 let skipWebSocketOriginCheck = $(upstream).find(".SkipWebSocketOriginCheck")[0].checked;
 
                 //Advance options
@@ -464,6 +479,14 @@
                 originalSettings.OriginIpOrDomain = $(upstream).find(".newOrigin").val();
                 originalSettings.RequireTLS = requireTLS;
                 originalSettings.SkipCertValidations = skipTLSVerification;
+                originalSettings.TLSTrustedCA = certMode == "ca" ? $(upstream).find(".trustedCA").val().trim() : "";
+                originalSettings.TLSPinnedSHA256 = certMode == "pin" ? $(upstream).find(".pinnedSHA256").val().trim() : "";
+                if (certMode == "ca" && originalSettings.TLSTrustedCA == ""){
+                    originalSettings.error = "Paste the CA certificate, or choose another check";
+                }
+                if (certMode == "pin" && originalSettings.TLSPinnedSHA256 == ""){
+                    originalSettings.error = "Enter the certificate's SHA-256 fingerprint, or choose another check";
+                }
                 originalSettings.SkipWebSocketOriginCheck = skipWebSocketOriginCheck;
                 originalSettings.TLSVerifyName = $(upstream).find(".tlsVerifyName").val() || "";
                 originalSettings.MaxConn = parseInt(maxConn);
@@ -479,6 +502,10 @@
                 let originalSettings = $(targetDOM).attr("data-payload");
                 originalSettings = JSON.parse(decodeURIComponent(originalSettings));
                 let newConfig = getUpstreamSettingFromDOM(targetDOM);
+                if (newConfig.error){
+                    parent.msgbox(newConfig.error, false, 5000);
+                    return;
+                }
                 let isActive = $(targetDOM).find(".enableState")[0].checked;
                 if (isNaN(newConfig.Weight) || newConfig.Weight < 0 || newConfig.Weight > 100){
                     parent.msgbox("Weight must be a whole number from 0 to 100", false);
@@ -525,11 +552,11 @@
                 let targetDomain = $(targetDOM).find(".newOrigin").val().trim();
                 if (targetDomain.startsWith("http://")){
                     targetDomain = targetDomain.substr(7);
-                    $(input).val(targetDomain);
+                    $(targetDOM).find(".newOrigin").val(targetDomain);
                     $(targetTLSCheckbox).parent().checkbox("set unchecked");
                 }else if (targetDomain.startsWith("https://")){
                     targetDomain = targetDomain.substr(8);
-                    $(input).val(targetDomain);
+                    $(targetDOM).find(".newOrigin").val(targetDomain);
                     $(targetTLSCheckbox).parent().checkbox("set checked");
                 }else{
                     //No scheme: detect TLS
@@ -620,6 +647,7 @@
                 let tlsOn = $(container).find("#requireTLS, .reqTLSCheckbox").first().is(":checked");
                 let field = $(container).find(".tlsNameField");
                 field.toggle(tlsOn);
+                $(container).find(".certCheckField").toggle(tlsOn);
                 let val = field.find("select").val() || "";
                 let skip = $(container).find("#skipTlsVerification, .skipVerificationCheckbox").first().is(":checked");
                 field.find(".tlsNameHint").text(TLS_NAME_HINTS[val] + " The same name is sent as the TLS server name (SNI)" + (skip ? "; with Skip Verification on, the certificate itself is not checked." : "."));
@@ -630,6 +658,66 @@
             $(document).on("change", ".reqTLSCheckbox, .skipVerificationCheckbox, .tlsVerifyName", function(){
                 syncTLSNameField($(this).closest(".upstreamEntry"));
             });
+
+            /* Destination certificate check */
+            function upstreamCertMode(u){
+                if (u.TLSPinnedSHA256){ return "pin"; }
+                if (u.TLSTrustedCA){ return "ca"; }
+                return u.SkipCertValidations ? "skip" : "system";
+            }
+
+            function upstreamTLSIcon(u){
+                switch (upstreamCertMode(u)){
+                    case "skip": return `<i class="yellow lock icon" title="TLS without certificate checks"></i>`;
+                    case "pin": return `<i class="green lock icon" title="TLS, pinned certificate"></i>`;
+                    case "ca": return `<i class="green lock icon" title="TLS, checked against your CA"></i>`;
+                }
+                return `<i class="green lock icon" title="TLS"></i>`;
+            }
+
+            function syncCertCheckMode(domUID){
+                let row = $(`.upstreamEntry[data-domid=${domUID}]`);
+                let mode = row.find(".certCheckMode").val();
+                row.find(".certCheckCA").toggle(mode == "ca");
+                row.find(".certCheckPin").toggle(mode == "pin");
+                row.find(".certCheckSkipHint").toggle(mode == "skip");
+                row.find(".skipVerificationCheckbox").prop("checked", mode == "skip").trigger("change");
+            }
+
+            let peekedCerts = {};
+            function peekUpstreamCert(domUID){
+                let row = $(`.upstreamEntry[data-domid=${domUID}]`);
+                let addr = row.find(".newOrigin").val().trim();
+                let box = row.find(".peekResult").html(`<i class="notched circle loading icon"></i> Connecting to ${htmlEscape(addr)}`);
+                $.get("/api/proxy/upstream/peekCert?addr=" + encodeURIComponent(addr), function(certs){
+                    if (certs.error != undefined){
+                        box.html(`<small style="color:#db2828;">${htmlEscape(certs.error)}</small>`);
+                        return;
+                    }
+                    peekedCerts[domUID] = certs;
+                    let html = `<table class="ui very basic compact small table"><tbody>`;
+                    certs.forEach(function(c, i){
+                        let actions = i == 0 ? `<button type="button" class="ui mini basic button" onclick="usePeekedCert('${domUID}', ${i}, 'pin');">Pin</button>` : "";
+                        if (c.isCA || i == certs.length - 1){
+                            actions += `<button type="button" class="ui mini basic button" onclick="usePeekedCert('${domUID}', ${i}, 'ca');">Trust as CA</button>`;
+                        }
+                        html += `<tr><td><b>${htmlEscape(c.subject || "(no name)")}</b><br><small>Issued by ${htmlEscape(c.issuer)}; expires ${htmlEscape(new Date(c.notAfter * 1000).toLocaleDateString())}</small><br><small style="font-family: monospace; word-break: break-all;">${htmlEscape(c.sha256)}</small></td><td class="right aligned">${actions}</td></tr>`;
+                    });
+                    html += `</tbody></table><small>Compare the fingerprint with the one shown on the destination before trusting it.</small>`;
+                    box.html(html);
+                });
+            }
+
+            function usePeekedCert(domUID, i, mode){
+                let row = $(`.upstreamEntry[data-domid=${domUID}]`);
+                let c = peekedCerts[domUID][i];
+                if (mode == "pin"){
+                    row.find(".pinnedSHA256").val(c.sha256).trigger("change");
+                }else{
+                    row.find(".trustedCA").val(c.pem).trigger("change");
+                }
+                row.find(".certCheckMode").val(mode).trigger("change");
+            }
 </script>
     </body>
 </html>

@@ -3,9 +3,11 @@ package main
 import (
 	"encoding/json"
 	"net/http"
-	"path/filepath"
+	"sort"
 	"strings"
+	"time"
 
+	"github.com/rtadams89/waymark-proxy/mod/dynamicproxy"
 	"github.com/rtadams89/waymark-proxy/mod/utils"
 )
 
@@ -70,24 +72,10 @@ func handleCertTryResolve(w http.ResponseWriter, r *http.Request) {
 	}
 
 	domainKeyPairs := map[string]string{}
+	domainInfo := map[string]certForHost{}
 	for _, thisDomain := range allDomains {
-		pubkey, prikey, err := tlsCertManager.GetCertificateByHostname(thisDomain)
-		if err != nil {
-			utils.SendErrorResponse(w, err.Error())
-			return
-		}
-
-		if pubkey == "" || prikey == "" {
-			domainKeyPairs[thisDomain] = ""
-		} else {
-			keyname := strings.TrimSuffix(filepath.Base(pubkey), filepath.Ext(pubkey))
-			if keyname == "localhost" {
-				// Internal certificates are reported as the fallback certificate
-				keyname = "fallback certificate"
-			}
-			domainKeyPairs[thisDomain] = keyname
-		}
-
+		domainInfo[thisDomain] = describeCertForHost(thisDomain)
+		domainKeyPairs[thisDomain] = domainInfo[thisDomain].Cert
 	}
 
 	// Wildcard root or alias requires DNS validation
@@ -99,16 +87,18 @@ func handleCertTryResolve(w http.ResponseWriter, r *http.Request) {
 	}
 
 	type CertInfo struct {
-		Domain           string            `json:"domain"`
-		AliasDomains     []string          `json:"alias_domains"`
-		DomainKeyPair    map[string]string `json:"domain_key_pair"`
-		UseDNSValidation bool              `json:"use_dns_validation"`
+		Domain           string                 `json:"domain"`
+		AliasDomains     []string               `json:"alias_domains"`
+		DomainKeyPair    map[string]string      `json:"domain_key_pair"`
+		DomainInfo       map[string]certForHost `json:"domain_info"`
+		UseDNSValidation bool                   `json:"use_dns_validation"`
 	}
 
 	result := &CertInfo{
 		Domain:           proxyRule.RootOrMatchingDomain,
 		AliasDomains:     aliasDomains,
 		DomainKeyPair:    domainKeyPairs,
+		DomainInfo:       domainInfo,
 		UseDNSValidation: useDNSValidation,
 	}
 
@@ -148,4 +138,68 @@ func handleSetDomainPreferredCertificate(w http.ResponseWriter, r *http.Request)
 	}
 
 	utils.SendOK(w)
+}
+
+// certForHost is the certificate served for a host name.
+type certForHost struct {
+	Cert          string `json:"cert"`      // certificate name; "" for Waymark's generated certificate
+	Covers        bool   `json:"covers"`    // the certificate is valid for the host name
+	Generated     bool   `json:"generated"` // Waymark's generated localhost certificate
+	NotAfter      int64  `json:"notAfter"`
+	RemainingDays int    `json:"remainingDays"`
+	Error         string `json:"error,omitempty"`
+}
+
+func describeCertForHost(host string) certForHost {
+	out := certForHost{}
+	pub, key, err := tlsCertManager.GetCertificateByHostname(host)
+	if err != nil {
+		out.Error = err.Error()
+		return out
+	}
+	out.Cert = tlsCertManager.CertFileFor(host)
+	out.Generated = out.Cert == ""
+	pair, err := tlsCertManager.Pair(pub, key)
+	if err != nil {
+		out.Error = "the certificate cannot be loaded: " + err.Error()
+		return out
+	}
+	leaf := pair.Leaf
+	out.NotAfter = leaf.NotAfter.Unix()
+	out.RemainingDays = int(time.Until(leaf.NotAfter).Hours() / 24)
+	name := strings.TrimPrefix(host, "*.")
+	if strings.HasPrefix(host, "*.") {
+		name = "waymark-wildcard-check." + name
+	}
+	out.Covers = leaf.VerifyHostname(name) == nil
+	return out
+}
+
+// certUsage maps certificate names to the host names of proxy rules served
+// with them; "" is Waymark's generated certificate.
+func certUsage() map[string][]string {
+	out := map[string][]string{}
+	if dynamicProxyRouter == nil || tlsCertManager == nil {
+		return out
+	}
+	seen := map[string]bool{}
+	dynamicProxyRouter.ProxyEndpoints.Range(func(_, v any) bool {
+		ep, ok := v.(*dynamicproxy.ProxyEndpoint)
+		if !ok {
+			return true
+		}
+		for _, h := range append([]string{ep.RootOrMatchingDomain}, ep.MatchingDomainAlias...) {
+			if h == "" || seen[h] {
+				continue
+			}
+			seen[h] = true
+			name := tlsCertManager.CertFileFor(h)
+			out[name] = append(out[name], h)
+		}
+		return true
+	})
+	for k := range out {
+		sort.Strings(out[k])
+	}
+	return out
 }

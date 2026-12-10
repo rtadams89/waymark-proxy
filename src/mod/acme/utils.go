@@ -6,7 +6,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"time"
 )
 
 func ExtractIssuerNameFromPEM(pemFilePath string) (string, error) {
@@ -70,37 +69,4 @@ func ExtractDomainsFromPEM(pemFilePath string) ([]string, error) {
 		return nil, err
 	}
 	return domains, nil
-}
-
-// CertIsExpired reports whether a PEM certificate is expired.
-func CertIsExpired(certBytes []byte) bool {
-	block, _ := pem.Decode(certBytes)
-	if block != nil {
-		cert, err := x509.ParseCertificate(block.Bytes)
-		if err == nil {
-			elapsed := time.Since(cert.NotAfter)
-			if elapsed > 0 {
-				return true
-			}
-		}
-	}
-	return false
-}
-
-// CertExpireSoon reports whether a PEM certificate expires within numberOfDays.
-func CertExpireSoon(certBytes []byte, numberOfDays int) bool {
-	block, _ := pem.Decode(certBytes)
-	if block != nil {
-		cert, err := x509.ParseCertificate(block.Bytes)
-		if err == nil {
-			expirationDate := cert.NotAfter
-			threshold := time.Duration(numberOfDays) * 24 * time.Hour
-
-			timeRemaining := time.Until(expirationDate)
-			if timeRemaining <= threshold {
-				return true
-			}
-		}
-	}
-	return false
 }

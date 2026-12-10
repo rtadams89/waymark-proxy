@@ -16,6 +16,10 @@ const require = createRequire(import.meta.url);
 const { chromium } = require("playwright");
 const tls = require("node:tls");
 const https = require("node:https");
+const { execFileSync } = require("node:child_process");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
 
 const BASE = process.env.BASE_URL || "http://127.0.0.1:8000";
 const INBOUND_PORT = Number(process.env.INBOUND_PORT || 8443);
@@ -85,6 +89,16 @@ function proxyGet(host, path) {
     });
 }
 
+// A self-signed certificate and key from openssl: {cert, key}
+function makeCert(cn, curve = "secp384r1") {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "wmcert-"));
+    const key = path.join(dir, "k.pem"), cert = path.join(dir, "c.pem");
+    execFileSync("openssl", ["req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:" + curve, "-nodes", "-keyout", key, "-out", cert, "-days", "30", "-subj", "/CN=" + cn, "-addext", "subjectAltName=DNS:" + cn], { stdio: "ignore" });
+    const out = { cert: fs.readFileSync(cert, "utf8"), key: fs.readFileSync(key, "utf8") };
+    fs.rmSync(dir, { recursive: true, force: true });
+    return out;
+}
+
 async function main() {
     browser = await chromium.launch({ args: ["--no-proxy-server"] });
     page = await browser.newPage({ viewport: { width: 1440, height: 1000 } });
@@ -144,7 +158,7 @@ async function main() {
     });
 
     const TABS = ["status", "httprp", "rules", "redirectset", "setroot", "access", "aclobjects", "trustproxy", "sso",
-        "waf", "cert", "acme", "dnscreds", "utm", "stats", "logs", "capture", "globalsettings", "ha", "webserv",
+        "waf", "cert", "tlssettings", "acme", "dnscreds", "utm", "stats", "logs", "capture", "globalsettings", "ha", "webserv",
         "logsettings", "syslogs", "utils", "account", "about"];
 
     await test("every page opens without errors and with nothing unsaved", async () => {
@@ -355,7 +369,7 @@ async function main() {
     });
 
     await test("TLS profile: shows the saved profile, saves a new one with Save", async () => {
-        await openTab("globalsettings");
+        await openTab("tlssettings");
         const saved = await api("/api/cert/tlsProfile", {}, "GET");
         assert(["legacy", "compatible", "intermediate", "modern"].includes(saved), "unexpected TLS profile: " + JSON.stringify(saved));
         assert(await ev(() => $("#tlsProfileSlider button.active").attr("data-profile")) == saved, "the slider does not show the saved profile");
@@ -374,7 +388,7 @@ async function main() {
     });
 
     await test("certificate key type: P-384 by default, saved with Save, self-signed certificates follow it", async () => {
-        await openTab("globalsettings");
+        await openTab("tlssettings");
         await sleep(800);
         const saved = await api("/api/cert/keyType", {}, "GET");
         assert(saved.keyType == "ecdsa-p384", "the default key type is not ECDSA P-384: " + JSON.stringify(saved));
@@ -389,7 +403,7 @@ async function main() {
         await ev(() => $("#certKeyTypeSaveBtn").click());
         await sleep(2500);
         assert((await api("/api/cert/keyType", {}, "GET")).keyType == "rsa-2048", "Save did not save the key type");
-        const keyOf = async name => ((await api("/api/cert/list?date=true", {}, "GET")).find(c => c.Filename == name) || {}).Keys;
+        const keyOf = async name => ((await api("/api/cert/overview", {}, "GET")).certs.find(c => c.name == name) || {}).keys;
         assert((await keyOf("waymark-admin-console")).key == "RSA 2048", "the admin console certificate was not replaced: " + JSON.stringify(await keyOf("waymark-admin-console")));
         await openTab("cert");
         await sleep(1500);
@@ -400,8 +414,132 @@ async function main() {
         assert((await keyOf("waymark-admin-console")).key == "ECDSA P-384", "the admin console certificate is not ECDSA P-384 again");
     });
 
+    await test("certificates: paste, check, save, details, fallback, served certificate in the rule editor, delete", async () => {
+        const host = "uitest-cert.example.com";
+        const good = makeCert(host);
+        const other = makeCert("other.example.com");
+        await openTab("cert");
+        await ev(() => { $("#certAddAccordion").accordion("open", 0); $("#certAddForm input[name=certSource][value=paste]").prop("checked", true).trigger("change"); });
+        await sleep(300);
+        // A key that belongs to another certificate is refused
+        await ev(([c, k]) => { $("#certPasteInput").val(c).trigger("input"); $("#keyPasteInput").val(k).trigger("input"); }, [good.cert, other.key]);
+        await ev(() => checkCertificateUpload());
+        await sleep(1200);
+        assert(/does not belong/.test(await ev(() => $("#certPreview").text())), "a mismatched key was not reported");
+        assert(await ev(() => $("#certSaveBtn").hasClass("disabled")), "Save is enabled for a mismatched key");
+        await ev(k => $("#keyPasteInput").val(k).trigger("input"), good.key);
+        await ev(() => checkCertificateUpload());
+        await sleep(1200);
+        assert(new RegExp(host).test(await ev(() => $("#certPreview").text())), "the preview does not show the host name");
+        assert(/self-signed/.test(await ev(() => $("#certPreview").text())), "the preview does not warn about a self-signed certificate");
+        assert(await ev(() => $("#certNameInput").val()) == host, "the name was not filled in");
+        assert(!(await ev(() => $("#certSaveBtn").hasClass("disabled"))), "Save is not enabled after a good check");
+        await ev(() => saveCertificateUpload());
+        await sleep(1500);
+        const ov = await api("/api/cert/overview", {}, "GET");
+        const saved = ov.certs.find(c => c.name == host);
+        assert(saved && saved.source == "uploaded" && saved.keys.key == "ECDSA P-384", "the certificate was not saved: " + JSON.stringify(saved));
+        assert(!(await ev(() => wmHasUnsavedChanges("#cert"))), "the page reports changes after Save");
+        assert(new RegExp(host).test(await ev(() => $("#certifiedDomainList").text())), "the list does not show the certificate");
+        await ev(n => openCertificateDetails(n), host);
+        await sleep(800);
+        assert(await ev(() => $("#certDetailDialog").is(":visible")), "the details did not open");
+        assert((await ev(() => $("#certDetailBody").text())).includes(saved.sha256), "the details do not show the fingerprint");
+        await ev(() => closeCertificateDetails());
+        // Fallback
+        await ev(n => $("#certFallbackSelect").val(n).trigger("change"), host);
+        await sleep(200);
+        assert(await ev(() => $("#certFallbackSaveBtn").hasClass("wmUnsaved")), "Save is not highlighted after picking a fallback");
+        await ev(() => saveFallbackCertificate());
+        await sleep(1000);
+        assert((await api("/api/cert/overview", {}, "GET")).fallback == host, "the fallback was not saved");
+        await ev(() => $("#certFallbackSelect").val("").trigger("change"));
+        await ev(() => saveFallbackCertificate());
+        await sleep(1000);
+        assert((await api("/api/cert/overview", {}, "GET")).fallback == "", "the fallback was not removed");
+        // The rule editor shows the certificate each host name gets
+        await api("/api/proxy/add", { type: "host", rootname: host, tls: false, ep: "127.0.0.1:9", tags: "" });
+        await api("/api/proxy/add", { type: "host", rootname: "uitest-nocert.example.com", tls: false, ep: "127.0.0.1:9", tags: "" });
+        const resolved = await api("/api/cert/resolve?domain=" + host, {}, "GET");
+        assert(resolved.domain_info[host].cert == host && resolved.domain_info[host].covers, "the rule's certificate was not resolved: " + JSON.stringify(resolved.domain_info));
+        const none = await api("/api/cert/resolve?domain=uitest-nocert.example.com", {}, "GET");
+        assert(none.domain_info["uitest-nocert.example.com"].generated && !none.domain_info["uitest-nocert.example.com"].covers, "a host without a certificate is not reported: " + JSON.stringify(none.domain_info));
+        assert((await api("/api/cert/overview", {}, "GET")).generatedFor.includes("uitest-nocert.example.com"), "the overview does not list the host without a certificate");
+        await openTab("httprp");
+        await page.waitForFunction(r => $(`tr[eptuuid='${r}']`).length > 0, "uitest-nocert.example.com", { timeout: 10000 });
+        await ev(() => editEndpoint("uitest-nocert.example.com".hexEncode()));
+        await sleep(1500);
+        await ev(() => $("#httprpEditModalWrapper .hrpedit_menu_item[cfgpage=ssl]").click());
+        await sleep(1000);
+        assert(/does not cover this name/.test(await ev(() => $("#httprpEditModalWrapper .Tls_resolve_list").text())), "the rule editor does not warn about the missing certificate");
+        await ev(() => closeHttpRuleEditor());
+        await sleep(500);
+        await api("/api/proxy/del", { ep: host });
+        await api("/api/proxy/del", { ep: "uitest-nocert.example.com" });
+        // Delete
+        await openTab("cert");
+        await ev(n => deleteCertificate(n), host);
+        await sleep(300);
+        await dialogButton(1);
+        await sleep(1200);
+        assert(!(await api("/api/cert/overview", {}, "GET")).certs.some(c => c.name == host), "the certificate was not deleted");
+    });
+
+    await test("ACME tool: a finished request shows that it completed and offers Done", async () => {
+        await openTab("acme");
+        await ev(() => openACMEManager());
+        await page.waitForFunction(() => $(".sideWrapper").is(":visible"), null, { timeout: 5000 });
+        await sleep(2000);
+        const frame = page.frames().find(f => f.url().includes("snippet/acme.html"));
+        assert(frame, "ACME tool did not load");
+        const name = (await api("/api/cert/overview", {}, "GET")).certs[0].name;
+        await frame.evaluate(n => showObtainDone(n), name);
+        await sleep(1000);
+        assert(await frame.evaluate(() => $("#obtainDone").is(":visible")), "no completion message");
+        assert(/Valid until/.test(await frame.evaluate(() => $("#obtainDoneDetails").text())), "the completion message does not describe the certificate");
+        assert(!(await frame.evaluate(() => $("#obtainButton").is(":visible"))), "Get Certificate is still offered");
+        await frame.evaluate(() => $("#obtainDoneClose").click());
+        await sleep(800);
+        assert(!(await ev(() => $(".sideWrapper").is(":visible"))), "Done did not close the panel");
+    });
+
+    await test("destinations: read and pin the destination's certificate", async () => {
+        const rule = "uitest-pin.example.com";
+        await api("/api/proxy/add", { type: "host", rootname: rule, tls: true, ep: "127.0.0.1:" + INBOUND_PORT, tags: "" });
+        await openTab("httprp");
+        await page.waitForFunction(r => $(`tr[eptuuid='${r}']`).length > 0, rule, { timeout: 10000 });
+        await ev(r => editEndpoint(r.hexEncode()), rule);
+        await sleep(1500);
+        await ev(() => $("#httprpEditModalWrapper .hrpedit_menu_item[cfgpage=upstream]").click());
+        await sleep(500);
+        await ev(() => $("#httprpEditModalWrapper .editUpstreamButton").click());
+        await sleep(2000);
+        const uf = page.frames().find(f => f.url().includes("snippet/upstreams.html"));
+        assert(uf, "the destination editor did not load");
+        const id = await uf.evaluate(() => $(".upstreamEntry").first().attr("data-domid"));
+        await uf.evaluate(id => handleUpstreamOriginEdit(id), id);
+        await uf.evaluate(id => peekUpstreamCert(id), id);
+        await sleep(1500);
+        assert(/[0-9A-F]{64}/.test(await uf.evaluate(() => $(".peekResult").text())), "the destination's certificate was not read");
+        await uf.evaluate(id => usePeekedCert(id, 0, "pin"), id);
+        await sleep(300);
+        assert(await uf.evaluate(() => $(".certCheckPin").is(":visible")), "the pin field is not shown");
+        await uf.evaluate(id => saveUpstreamUpdate(id), id);
+        await sleep(1500);
+        const list = await api("/api/proxy/upstream/list?ep=" + rule, {}, "GET");
+        const up = (list.ActiveOrigins || [])[0] || {};
+        assert(/^[0-9A-F]{64}$/.test(up.TLSPinnedSHA256 || "") && !up.SkipCertValidations, "the pin was not saved: " + JSON.stringify(up));
+        const bad = await api("/api/proxy/upstream/update", { ep: rule, origin: up.OriginIpOrDomain, payload: JSON.stringify(Object.assign({}, up, { TLSPinnedSHA256: "abc" })), active: true });
+        assert(bad && bad.error, "an invalid pin was accepted");
+        await ev(() => wmDiscardChanges());
+        await ev(() => { if (typeof hideEditorSideWrapper == "function") hideEditorSideWrapper(); closeHttpRuleEditor(); });
+        await sleep(500);
+        if (await dialogShown()) { await discard(); await sleep(300); }
+        await api("/api/proxy/del", { ep: rule });
+    });
+
     await test("TLS profile exceptions: add, test, reorder, save and remove", async () => {
-        await openTab("globalsettings");
+        await openTab("tlssettings");
         await sleep(800);
         const before = await api("/api/cert/tlsProfileExceptions", {}, "GET");
         assert(Array.isArray(before), "unexpected exceptions: " + JSON.stringify(before));
@@ -448,8 +586,9 @@ async function main() {
     });
 
     await test("refused TLS handshakes: listed with the reason, cleared with Clear", async () => {
-        await openTab("globalsettings");
-        await sleep(500);
+        await openTab("tlssettings");
+        await ev(() => loadTlsFailures());
+        await sleep(800);
         const data = await api("/api/cert/tlsFailures", {}, "GET");
         assert(data && data.counts && Array.isArray(data.recent), "unexpected failed handshake data: " + JSON.stringify(data));
         assert((await ev(() => $("#tlsFailuresCounts").text())).length > 0, "no summary of refused handshakes");
@@ -464,7 +603,7 @@ async function main() {
         const after = await api("/api/cert/tlsFailures", {}, "GET");
         assert(after.recent.length == 0 && after.counts.version == 0 && after.counts.cipher == 0, "Clear did not clear the list");
         assert(await ev(() => $("#tlsFailuresTable").css("display")) == "none", "the table is still shown after Clear");
-        assert(!(await ev(() => wmHasUnsavedChanges("#globalsettings"))), "the panel made the page report unsaved changes");
+        assert(!(await ev(() => wmHasUnsavedChanges("#tlssettings"))), "the panel made the page report unsaved changes");
     });
 
     await test("web application firewall: blocks an attack, lists it, adds and removes an exclusion", async () => {
