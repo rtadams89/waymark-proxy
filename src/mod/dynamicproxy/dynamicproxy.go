@@ -16,7 +16,6 @@ import (
 	proxyproto "github.com/c0va23/go-proxyprotocol"
 	"github.com/quic-go/quic-go"
 	"github.com/quic-go/quic-go/http3"
-	"golang.org/x/net/http2"
 
 	"github.com/rtadams89/waymark-proxy/mod/dynamicproxy/captcha"
 	"github.com/rtadams89/waymark-proxy/mod/dynamicproxy/dpcore"
@@ -26,26 +25,23 @@ import (
 
 // configureHTTP2 applies the HTTP/2 options to the TLS listener, or turns
 // HTTP/2 off.
-func (router *Router) configureHTTP2(srv *http.Server) error {
+func (router *Router) configureHTTP2(srv *http.Server) {
 	if router.Option.DisableHttp2 {
-		// A non-nil TLSNextProto disables HTTP/2
-		srv.TLSNextProto = make(map[string]func(*http.Server, *tls.Conn, http.Handler))
+		p := new(http.Protocols)
+		p.SetHTTP1(true)
+		srv.Protocols = p
 		router.Option.Logger.PrintAndLog("http-proxy", "HTTP/2 disabled on TLS listener, serving HTTP/1.1 only", nil)
-		return nil
+		return
 	}
-
-	h2s := &http2.Server{
-		MaxConcurrentStreams:         router.Option.H2MaxConcurrentStreams,
-		MaxUploadBufferPerConnection: router.Option.H2MaxUploadBufferPerConnection,
-		MaxUploadBufferPerStream:     router.Option.H2MaxUploadBufferPerStream,
+	o := router.Option
+	if o.H2MaxConcurrentStreams == 0 && o.H2MaxUploadBufferPerConnection == 0 && o.H2MaxUploadBufferPerStream == 0 {
+		return
 	}
-
-	if h2s.MaxConcurrentStreams == 0 && h2s.MaxUploadBufferPerConnection == 0 && h2s.MaxUploadBufferPerStream == 0 {
-		// No options set: Go's default HTTP/2
-		return nil
+	srv.HTTP2 = &http.HTTP2Config{
+		MaxConcurrentStreams:          int(o.H2MaxConcurrentStreams),
+		MaxReceiveBufferPerConnection: int(o.H2MaxUploadBufferPerConnection),
+		MaxReceiveBufferPerStream:     int(o.H2MaxUploadBufferPerStream),
 	}
-
-	return http2.ConfigureServer(srv, h2s)
 }
 
 // getAltSvcValue returns the Alt-Svc header value advertising HTTP/3, or ""
@@ -197,9 +193,7 @@ func (router *Router) StartProxyService() error {
 			IdleTimeout:       time.Duration(router.Option.IdleTimeout) * time.Second,
 		}
 
-		if err := router.configureHTTP2(router.server); err != nil {
-			return err
-		}
+		router.configureHTTP2(router.server)
 		router.installTLSHooks(router.server, config)
 
 		router.Running = true

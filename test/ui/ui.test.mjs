@@ -161,6 +161,21 @@ async function main() {
         "waf", "cert", "tlssettings", "acme", "dnscreds", "utm", "stats", "logs", "capture", "globalsettings", "ha", "webserv",
         "logsettings", "syslogs", "utils", "account", "about"];
 
+    await test("linking a label to its field after the values are recorded is not a change", async () => {
+        const changed = await ev(() => {
+            const box = $(`<div class="ui form"><div class="field"><label>Name</label><input type="text" name="n" value="a"></div><div class="field"><label>Other</label><input type="text" value="b"></div></div>`).appendTo("body");
+            const area = wmTrackChanges(box[0]);
+            area.reset();
+            wmLinkFieldLabels(box[0]);
+            const linked = box.find("label").get().every(l => l.htmlFor != "");
+            const dirty = area.check();
+            box.remove();
+            return { linked, dirty };
+        });
+        assert(changed.linked, "the labels were not linked to their fields");
+        assert(!changed.dirty, "linking the labels counted as an unsaved change");
+    });
+
     await test("every page opens without errors and with nothing unsaved", async () => {
         for (const t of TABS) {
             await openTab(t);

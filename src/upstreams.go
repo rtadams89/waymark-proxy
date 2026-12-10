@@ -213,56 +213,6 @@ func ReverseProxyUpstreamUpdate(w http.ResponseWriter, r *http.Request) {
 	utils.SendOK(w)
 }
 
-func ReverseProxyUpstreamSetPriority(w http.ResponseWriter, r *http.Request) {
-	endpoint, err := utils.PostPara(r, "ep")
-	if err != nil {
-		utils.SendErrorResponse(w, "endpoint not defined")
-		return
-	}
-
-	targetEndpoint, err := dynamicProxyRouter.LoadProxy(endpoint)
-	if err != nil {
-		utils.SendErrorResponse(w, "target endpoint not found")
-		return
-	}
-
-	weight, err := utils.PostInt(r, "weight")
-	if err != nil {
-		utils.SendErrorResponse(w, "priority not defined")
-		return
-	}
-
-	if weight < 0 {
-		utils.SendErrorResponse(w, "invalid weight given")
-		return
-	}
-
-	//Editing upstream origin IP
-	originIP, err := utils.PostPara(r, "origin")
-	if err != nil {
-		utils.SendErrorResponse(w, "origin ip or matching address not set")
-		return
-	}
-	originIP = strings.TrimSpace(originIP)
-
-	editingUpstream, err := targetEndpoint.GetUpstreamOriginByMatchingIP(originIP)
-	if err != nil {
-		SystemWideLogger.PrintAndLog("proxy-config", "Unable to update destination weight", err)
-		utils.SendErrorResponse(w, "Failed to update destination weight! (wrong origin?)")
-		return
-	}
-	editingUpstream.Weight = weight
-
-	err = SaveReverseProxyConfig(targetEndpoint)
-	if err != nil {
-		SystemWideLogger.PrintAndLog("proxy-config", "Unable to update destination weight", err)
-		utils.SendErrorResponse(w, "Failed to update destination weight")
-		return
-	}
-
-	utils.SendOK(w)
-}
-
 func ReverseProxyUpstreamDelete(w http.ResponseWriter, r *http.Request) {
 	endpoint, err := utils.PostPara(r, "ep")
 	if err != nil {

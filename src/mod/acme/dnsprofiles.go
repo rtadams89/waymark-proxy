@@ -27,10 +27,17 @@ import (
 const (
 	dnsProfileTable          = "acme_dns_profiles"
 	dnsProfileBindingSuffix  = "_dns_profile"
-	acmeCertStoreDir         = "./conf/certs"
 	maxDNSProfileNameLength  = 64
 	dnsProfileIDLengthInByte = 8
 )
+
+// acmeCertStoreDir is the certificate folder; set with SetCertStore.
+var acmeCertStoreDir = "./conf/certs"
+
+// SetCertStore sets the folder certificates are read from and saved to.
+func SetCertStore(dir string) {
+	acmeCertStoreDir = dir
+}
 
 // DNSProfile is a named, reusable set of DNS challenge credentials.
 type DNSProfile struct {

@@ -60,7 +60,7 @@ func NormalizeDomain(d string) (string, error) {
 			return "", errors.New("Domain '" + d + "' not valid: Empty label")
 		}
 		if len(label) > 63 {
-			return "", errors.New("Domain not valid: label exceeds 63 characters")
+			return "", errors.New("domain not valid: label exceeds 63 characters")
 		}
 
 		for i, r := range label {

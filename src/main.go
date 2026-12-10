@@ -109,7 +109,7 @@ func main() {
 
 	webminPanelMux = http.NewServeMux()
 	// Refuses cross-origin requests that change something (no cookie is set)
-	csrfMiddleware = csrf.Protect([]byte(nodeUUID))
+	csrfMiddleware = csrf.Protect()
 	csrfMiddleware = haWithReadOnly(csrfMiddleware)
 	csrfMiddleware = adminGuardWrap(csrfMiddleware)
 

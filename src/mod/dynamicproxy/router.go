@@ -2,7 +2,6 @@ package dynamicproxy
 
 import (
 	"errors"
-	"log"
 	"net/url"
 	"strings"
 	"time"
@@ -16,7 +15,7 @@ func (router *Router) PrepareProxyRoute(endpoint *ProxyEndpoint) (*ProxyEndpoint
 	for _, thisOrigin := range endpoint.ActiveOrigins {
 		err := thisOrigin.StartProxy(endpoint.upstreamTLSServerName())
 		if err != nil {
-			log.Println("Unable to setup destination " + thisOrigin.OriginIpOrDomain + ": " + err.Error())
+			router.Option.Logger.PrintAndLog("http-proxy", "Unable to set up destination "+thisOrigin.OriginIpOrDomain, err)
 			continue
 		}
 	}

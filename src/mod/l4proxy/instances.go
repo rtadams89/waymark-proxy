@@ -22,8 +22,17 @@ func (c *ProxyRelayInstance) LogMsg(message string, originalError error) {
 		return
 	}
 
-	if originalError != nil {
-		log.Println(message, "error:", originalError)
+	c.logf(message, originalError)
+}
+
+// logf writes to the manager's log, or to the standard logger when the rule has no manager.
+func (c *ProxyRelayInstance) logf(message string, err error) {
+	if c.parent != nil {
+		c.parent.logf(message, err)
+		return
+	}
+	if err != nil {
+		log.Println(message, "error:", err)
 	} else {
 		log.Println(message)
 	}

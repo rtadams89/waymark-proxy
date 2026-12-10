@@ -565,7 +565,7 @@ func (p *PoolSettings) Validate(useTCP, useUDP bool) error {
 			}
 		case healthcheck.CheckICMP:
 		default:
-			return errors.New("Layer 4 rules support TCP, UDP and ping health checks")
+			return errors.New("layer 4 rules support TCP, UDP and ping health checks")
 		}
 		// Layer 4 connections have no HTTP status codes
 		cfg.CountServerErrors = false

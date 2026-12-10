@@ -133,9 +133,7 @@ func (router *Router) newSecondaryListener(addr string, useTLS bool) (*secondary
 		config := &tls.Config{GetCertificate: router.Option.TlsManager.GetCert}
 		router.Option.TLSProfile.Apply(config)
 		srv.TLSConfig = config
-		if err := router.configureHTTP2(srv); err != nil {
-			return nil, err
-		}
+		router.configureHTTP2(srv)
 		router.installTLSHooks(srv, config)
 	}
 	return &secondaryListener{srv: srv, tls: useTLS, done: make(chan struct{})}, nil

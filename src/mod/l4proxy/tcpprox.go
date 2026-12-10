@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"github.com/rtadams89/waymark-proxy/mod/access"
 	"io"
-	"log"
 	"net"
 	"strconv"
 	"strings"
@@ -100,13 +99,12 @@ func (c *ProxyRelayInstance) accept(listener net.Listener) (net.Conn, error) {
 	return conn, nil
 }
 
-func startListener(address string) (net.Listener, error) {
-	log.Println("[+]", "try to start server on:["+address+"]")
+func (c *ProxyRelayInstance) startListener(address string) (net.Listener, error) {
 	server, err := net.Listen("tcp", address)
 	if err != nil {
-		return nil, errors.New("listen address [" + address + "] faild")
+		return nil, errors.New("listen address [" + address + "] failed")
 	}
-	log.Println("[√]", "start listen at address:["+address+"]")
+	c.logf("TCP proxy listening on "+address, nil)
 	return server, nil
 }
 
@@ -128,7 +126,7 @@ func (c *ProxyRelayInstance) Port2host(allowPort string, _ string, stopChan chan
 		listenerStartingAddr = "0.0.0.0" + allowPort
 	}
 
-	server, err := startListener(listenerStartingAddr)
+	server, err := c.startListener(listenerStartingAddr)
 	if err != nil {
 		return err
 	}

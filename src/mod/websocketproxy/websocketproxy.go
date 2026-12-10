@@ -328,8 +328,7 @@ func (w *WebsocketProxy) ServeHTTP(rw http.ResponseWriter, req *http.Request) {
 	}
 	if e, ok := err.(*websocket.CloseError); !ok || e.Code == websocket.CloseAbnormalClosure {
 		if w.Verbal {
-			//Only print message on verbal mode
-			log.Printf(message, err)
+			w.Println(fmt.Sprintf(message, err), nil)
 		}
 
 	}

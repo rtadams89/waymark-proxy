@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"html"
-	"log"
 	"net"
 	"net/http"
 	"os"
@@ -146,7 +145,6 @@ func IsDir(path string) bool {
 	}
 	fi, err := os.Stat(path)
 	if err != nil {
-		log.Fatal(err)
 		return false
 	}
 	switch mode := fi.Mode(); {

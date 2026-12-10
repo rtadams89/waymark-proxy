@@ -3,7 +3,6 @@ package acmewizard
 import (
 	"crypto/tls"
 	"encoding/json"
-	"fmt"
 	"io"
 	"net"
 	"net/http"
@@ -137,7 +136,6 @@ func isHTTPServerAvailable(ipAddress string) bool {
 	for _, target := range urls {
 		req, err := http.NewRequest("GET", target, nil)
 		if err != nil {
-			fmt.Println(err, target)
 			continue
 		}
 

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"errors"
+	"log"
 	"os"
 	"path/filepath"
 	"sync"
@@ -269,7 +270,7 @@ func (m *Manager) logf(message string, originalError error) {
 		if originalError != nil {
 			message += ": " + originalError.Error()
 		}
-		println(message)
+		log.Println(message)
 		return
 	}
 	m.Options.Logger.PrintAndLog("l4-proxy", message, originalError)

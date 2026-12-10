@@ -185,7 +185,6 @@ import (
 	"github.com/go-acme/lego/v5/providers/dns/simply"
 	"github.com/go-acme/lego/v5/providers/dns/sonic"
 	"github.com/go-acme/lego/v5/providers/dns/spaceship"
-	"github.com/go-acme/lego/v5/providers/dns/stackpath"
 	"github.com/go-acme/lego/v5/providers/dns/syse"
 	"github.com/go-acme/lego/v5/providers/dns/technitium"
 	"github.com/go-acme/lego/v5/providers/dns/tele3"
@@ -200,7 +199,6 @@ import (
 	"github.com/go-acme/lego/v5/providers/dns/veesp"
 	"github.com/go-acme/lego/v5/providers/dns/vegadns"
 	"github.com/go-acme/lego/v5/providers/dns/vercel"
-	"github.com/go-acme/lego/v5/providers/dns/versio"
 	"github.com/go-acme/lego/v5/providers/dns/vinyldns"
 	"github.com/go-acme/lego/v5/providers/dns/virtualname"
 	"github.com/go-acme/lego/v5/providers/dns/vkcloud"
@@ -1801,14 +1799,7 @@ func GetDNSProviderByJsonConfig(name string, js string, propagationTimeout int64
 		cfg.PollingInterval = plInterval
 		return spaceship.NewDNSProviderConfig(cfg)
 	case "stackpath":
-		cfg := stackpath.NewDefaultConfig()
-		err := json.Unmarshal([]byte(js), &cfg)
-		if err != nil {
-			return nil, err
-		}
-		cfg.PropagationTimeout = pgDuration
-		cfg.PollingInterval = plInterval
-		return stackpath.NewDNSProviderConfig(cfg)
+		return nil, fmt.Errorf("the StackPath DNS service has shut down; choose another DNS provider")
 	case "syse":
 		cfg := syse.NewDefaultConfig()
 		err := json.Unmarshal([]byte(js), &cfg)
@@ -1936,15 +1927,7 @@ func GetDNSProviderByJsonConfig(name string, js string, propagationTimeout int64
 		cfg.PollingInterval = plInterval
 		return vercel.NewDNSProviderConfig(cfg)
 	case "versio":
-		cfg := versio.NewDefaultConfig()
-		err := json.Unmarshal([]byte(js), &cfg)
-		if err != nil {
-			return nil, err
-		}
-		cfg.PropagationTimeout = pgDuration
-		cfg.PollingInterval = plInterval
-		cfg.BaseURL = hostURL
-		return versio.NewDNSProviderConfig(cfg)
+		return nil, fmt.Errorf("the Versio DNS service has shut down; choose another DNS provider")
 	case "vinyldns":
 		cfg := vinyldns.NewDefaultConfig()
 		err := json.Unmarshal([]byte(js), &cfg)

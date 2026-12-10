@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"errors"
 	"github.com/rtadams89/waymark-proxy/mod/access"
-	"log"
 	"net"
 	"os"
 	"strings"
@@ -66,8 +65,6 @@ func initUDPConnections(listenAddr string, targetAddress string) (*net.UDPConn, 
 	if err != nil {
 		return nil, nil, err
 	}
-
-	log.Println("[UDP] Proxy listening on " + listenAddr)
 
 	// Upstreams are resolved per session
 	outboundConn, _ := net.ResolveUDPAddr("udp", targetAddress)
@@ -172,6 +169,7 @@ func (c *ProxyRelayInstance) ForwardUDP(address1, address2 string, stopChan chan
 	if err != nil {
 		return err
 	}
+	c.logf("UDP proxy listening on "+address1, nil)
 
 	go func() {
 		// Wait for the stop signal (or the channel closing)

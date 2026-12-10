@@ -113,7 +113,6 @@ func (a *ACMEHandler) obtainCert(progressID string, domains []string, certificat
 	defer obtainMu.Unlock()
 	setActiveProgress(progressID)
 	defer setActiveProgress("")
-	ctx := context.TODO()
 
 	logf("Obtaining certificate for: "+strings.Join(domains, ", "), nil)
 
@@ -184,7 +183,7 @@ func (a *ACMEHandler) obtainCert(progressID string, domains []string, certificat
 		return false, err
 	}
 
-	certInfo, err := LoadCertInfoJSON(fmt.Sprintf("./conf/certs/%s.json", certificateName))
+	certInfo, err := LoadCertInfoJSON(certPath(certificateName, ".json"))
 	if err == nil {
 		useDNS = certInfo.UseDNS
 		if dnsServers == "" && certInfo.DNSServers != nil && len(certInfo.DNSServers) > 0 {
@@ -206,6 +205,9 @@ func (a *ACMEHandler) obtainCert(progressID string, domains []string, certificat
 		logf("DisableAuthoritativeNssCheck requires recursive NSs check to be enabled; forcing DisableRecursiveNssCheck = false", nil)
 		disableRecursiveNssCheck = false
 	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), obtainDeadline(propagationTimeout))
+	defer cancel()
 
 	dnsNameservers := strings.Split(dnsServers, ",")
 	for i := range dnsNameservers {
@@ -325,8 +327,8 @@ func (a *ACMEHandler) obtainCert(progressID string, domains []string, certificat
 		KeyType: CertKeyType(),
 	}
 	// A renewal names the certificate it replaces (ARI)
-	if IsACMECertificate("./conf/certs", certificateName) {
-		request.ReplacesCertID = replacesID("./conf/certs/" + certificateName + ".pem")
+	if IsACMECertificate(acmeCertStoreDir, certificateName) {
+		request.ReplacesCertID = replacesID(certPath(certificateName, ".pem"))
 	}
 
 	challengeType := "HTTP-01"
@@ -346,12 +348,12 @@ func (a *ACMEHandler) obtainCert(progressID string, domains []string, certificat
 	}
 
 	logf("Certificate issued; saving it as "+certificateName, nil)
-	err = a.writeFileWithMode("./conf/certs/"+certificateName+".pem", certificates.Certificate, a.PublicFileMode)
+	err = a.writeFileWithMode(certPath(certificateName, ".pem"), certificates.Certificate, a.PublicFileMode)
 	if err != nil {
 		logf("Failed to write public key to disk", err)
 		return false, err
 	}
-	err = a.writeFileWithMode("./conf/certs/"+certificateName+".key", certificates.PrivateKey, a.KeyFileMode)
+	err = a.writeFileWithMode(certPath(certificateName, ".key"), certificates.PrivateKey, a.KeyFileMode)
 	if err != nil {
 		logf("Failed to write private key to disk", err)
 		return false, err
@@ -374,7 +376,7 @@ func (a *ACMEHandler) obtainCert(progressID string, domains []string, certificat
 		return false, err
 	}
 
-	err = a.writeFileWithMode("./conf/certs/"+certificateName+".json", certInfoBytes, a.PublicFileMode)
+	err = a.writeFileWithMode(certPath(certificateName, ".json"), certInfoBytes, a.PublicFileMode)
 	if err != nil {
 		logf("Failed to write certificate renew config to file", err)
 		return false, err
@@ -385,7 +387,7 @@ func (a *ACMEHandler) obtainCert(progressID string, domains []string, certificat
 
 // CheckCertificate returns the domains of expired certificates.
 func (a *ACMEHandler) CheckCertificate() []string {
-	filenames, err := os.ReadDir("./conf/certs/")
+	filenames, err := os.ReadDir(acmeCertStoreDir)
 
 	expiredCerts := []string{}
 
@@ -395,7 +397,7 @@ func (a *ACMEHandler) CheckCertificate() []string {
 	}
 
 	for _, filename := range filenames {
-		certFilepath := filepath.Join("./conf/certs/", filename.Name())
+		certFilepath := filepath.Join(acmeCertStoreDir, filename.Name())
 
 		certBytes, err := os.ReadFile(certFilepath)
 		if err != nil {
@@ -544,7 +546,7 @@ func (a *ACMEHandler) HandleRenewCertificate(w http.ResponseWriter, r *http.Requ
 	}
 
 	// Adds the domains of the existing certificate
-	pemPath := fmt.Sprintf("./conf/certs/%s.pem", filename)
+	pemPath := certPath(filename, ".pem")
 	sanDomains, err := ExtractDomainsFromPEM(pemPath)
 	if err == nil {
 		domainSet := map[string]struct{}{}
@@ -614,4 +616,15 @@ func LoadCertInfoJSON(filename string) (*CertificateInfoJSON, error) {
 	}
 
 	return certInfo, nil
+}
+
+// certPath is the file of certificate name with ext in the certificate folder.
+func certPath(name, ext string) string {
+	return filepath.Join(acmeCertStoreDir, name+ext)
+}
+
+// obtainDeadline is how long a certificate request may take: the DNS
+// propagation timeout (at least 5 minutes, in seconds) plus 15 minutes.
+func obtainDeadline(propagationTimeout int) time.Duration {
+	return time.Duration(max(propagationTimeout, 300))*time.Second + 15*time.Minute
 }

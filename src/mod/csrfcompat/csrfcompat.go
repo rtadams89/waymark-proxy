@@ -1,4 +1,4 @@
-// Package csrfcompat provides gorilla/csrf's Protect and Token API on top of
+// Package csrfcompat provides Protect and Token functions on top of
 // net/http.CrossOriginProtection:
 //
 //	csrf "github.com/rtadams89/waymark-proxy/mod/csrfcompat"
@@ -14,29 +14,9 @@ import (
 	"net/http"
 )
 
-// Option is gorilla/csrf.Protect's option type.
-type Option func(*options)
-
-type options struct{}
-
-// SameSiteMode mirrors gorilla/csrf's type.
-type SameSiteMode int
-
-const (
-	SameSiteDefaultMode SameSiteMode = iota + 1
-	SameSiteLaxMode
-	SameSiteStrictMode
-	SameSiteNoneMode
-)
-
-func CookieName(string) Option     { return func(*options) {} }
-func Secure(bool) Option           { return func(*options) {} }
-func Path(string) Option           { return func(*options) {} }
-func SameSite(SameSiteMode) Option { return func(*options) {} }
-
 // Protect returns middleware that rejects cross-origin, state-changing
 // browser requests.
-func Protect(authKey []byte, opts ...Option) func(http.Handler) http.Handler {
+func Protect() func(http.Handler) http.Handler {
 	protection := http.NewCrossOriginProtection()
 	return func(h http.Handler) http.Handler {
 		return protection.Handler(h)

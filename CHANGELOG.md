@@ -9,6 +9,22 @@ This file lists Waymark Proxy's changes.
 - **MAJOR** (2.0.0): changes that need action when upgrading.
 - The version lives in `src/version_custom.go` (`PRODUCT_VERSION`). Release tags are `v<version>` (`v1.0.0`); CI refuses a tag that doesn't match the version built into the binary.
 
+## 3.11.2
+
+**Fixes**
+- Pages and editors could report unsaved changes right after opening (and ask before closing) when nothing had been changed. Linking form labels to their fields, new in 3.11.1, changed how fields were recorded.
+- Updated Go dependencies, including golang.org/x/crypto, which fixes a reported vulnerability.
+- ACME certificate requests stop after the DNS propagation timeout (at least 5 minutes) plus 15 minutes instead of running without a limit.
+- HTTP-01 challenge requests passed to the ACME client time out after 10 seconds, and failures are logged.
+- ACME certificates are read from and saved to the `certs` folder inside the configuration folder (`-conf`) instead of always `./conf/certs`, so a custom `-conf` no longer splits certificates across two folders.
+- Layer 4 rule, proxy error, websocket and destination setup messages go to the system log instead of only the console.
+- A file check that failed could stop Waymark; it now treats the path as not a folder.
+
+**Changes**
+- HTTP/2 uses Go's built-in support. The HTTP/2 limits and the option to turn HTTP/2 off work as before.
+- The StackPath and Versio DNS providers are removed; both services have shut down. A DNS challenge profile that uses one of them reports this, so choose another provider.
+- Unused code is removed, and error messages follow Go style (lowercase, no closing period).
+
 ## 3.11.1
 
 **Fixes**

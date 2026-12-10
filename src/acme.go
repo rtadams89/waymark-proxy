@@ -21,6 +21,9 @@ import (
 
 // Routing of ACME HTTP-01 challenges and certificate renewal.
 
+// acmeChallengeClient passes HTTP-01 challenges to the ACME client's port.
+var acmeChallengeClient = &http.Client{Timeout: 10 * time.Second}
+
 // acmeTokenRegex matches ACME HTTP-01 challenge tokens (base64url).
 var acmeTokenRegex = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 
@@ -102,25 +105,28 @@ func acmeRegisterSpecialRoutingRule() {
 			// Builds the internal URL from the validated path only.
 			internalURL := "http://localhost:" + acmeHandler.Getport() + parsedURL.Path
 
-			req, err := http.NewRequest(http.MethodGet, internalURL, nil)
+			req, err := http.NewRequestWithContext(r.Context(), http.MethodGet, internalURL, nil)
 			if err != nil {
-				fmt.Printf("client: could not create request: %s\n", err)
+				http.Error(w, "Bad Gateway", http.StatusBadGateway)
 				return
 			}
 			req.Host = r.Host
 
-			res, err := http.DefaultClient.Do(req)
+			res, err := acmeChallengeClient.Do(req)
 			if err != nil {
-				fmt.Printf("client: error making http request: %s\n", err)
+				SystemWideLogger.PrintAndLog("acme", "Cannot pass an HTTP-01 challenge request to the ACME client", err)
+				http.Error(w, "Bad Gateway", http.StatusBadGateway)
 				return
 			}
 			defer res.Body.Close()
 
-			resBody, err := io.ReadAll(res.Body)
+			resBody, err := io.ReadAll(io.LimitReader(res.Body, 64<<10))
 			if err != nil {
-				fmt.Printf("error reading: %s\n", err)
+				SystemWideLogger.PrintAndLog("acme", "Cannot read the ACME client's HTTP-01 challenge answer", err)
+				http.Error(w, "Bad Gateway", http.StatusBadGateway)
 				return
 			}
+			w.WriteHeader(res.StatusCode)
 			w.Write(resBody)
 		},
 		Enabled:                true,

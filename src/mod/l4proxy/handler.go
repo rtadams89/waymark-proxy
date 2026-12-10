@@ -280,7 +280,7 @@ func (m *Manager) validateListener(listen string, useTCP, useUDP bool, exceptUUI
 			if name == "" {
 				name = v.UUID
 			}
-			return fmt.Errorf("Layer 4 rule %q already uses %s", name, v.ListeningAddress)
+			return fmt.Errorf("layer 4 rule %q already uses %s", name, v.ListeningAddress)
 		}
 	}
 	return nil

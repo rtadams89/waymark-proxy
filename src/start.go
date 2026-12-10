@@ -17,6 +17,7 @@ import (
 	"github.com/rtadams89/waymark-proxy/mod/auth/sso/forward"
 	"github.com/rtadams89/waymark-proxy/mod/auth/sso/zorxauth"
 	"github.com/rtadams89/waymark-proxy/mod/database"
+	"github.com/rtadams89/waymark-proxy/mod/dynamicproxy/dpcore"
 	"github.com/rtadams89/waymark-proxy/mod/dynamicproxy/loadbalance"
 	"github.com/rtadams89/waymark-proxy/mod/dynamicproxy/redirection"
 	"github.com/rtadams89/waymark-proxy/mod/geodb"
@@ -293,6 +294,8 @@ func startupSequence() {
 	*/
 	//Create a table just to store acme related preferences
 	sysdb.NewTable("acmepref")
+	acme.SetCertStore(CONF_CERT_STORE)
+	dpcore.SetErrorLog(func(m string) { SystemWideLogger.PrintAndLog("http-proxy", m, nil) })
 	acmeHandler = initACME()
 	acme.SetRenewalStatusFile(filepath.Join(CONF_FOLDER, "acme_renewals.json"))
 	acme.CertificatesRenewed = func() { tlsCertManager.UpdateLoadedCertList() }

@@ -4,7 +4,6 @@ package domainsniff
 import (
 	"crypto/tls"
 	"encoding/json"
-	"fmt"
 	"net"
 	"net/http"
 	"net/url"
@@ -39,7 +38,6 @@ func DomainIsSelfSigned(domain string) bool {
 	tlsConn := tls.Client(conn, nil)
 	err = tlsConn.Handshake()
 	if err == nil {
-		fmt.Println()
 		return false
 	}
 

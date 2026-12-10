@@ -5,6 +5,7 @@ import (
 	"context"
 	"crypto/tls"
 	"errors"
+	"fmt"
 	"github.com/rtadams89/waymark-proxy/mod/upstreamtls"
 	"io"
 	"log"
@@ -44,7 +45,7 @@ type ReverseProxy struct {
 	// client; zero disables periodic flushing.
 	FlushInterval time.Duration
 
-	// ErrorLog logs proxy errors; nil logs to the standard logger.
+	// ErrorLog logs proxy errors; nil uses the SetErrorLog function, else the standard logger.
 	ErrorLog *log.Logger
 
 	// ModifyResponse optionally modifies the backend response; an error
@@ -328,10 +329,19 @@ func (p *ReverseProxy) copyBuffer(dst io.Writer, src io.Reader, buf []byte) (int
 	}
 }
 
+// defaultErrorLog receives errors from proxies without an ErrorLog.
+var defaultErrorLog func(message string)
+
+// SetErrorLog sets where proxies without an ErrorLog send errors. Call before proxies start.
+func SetErrorLog(f func(message string)) { defaultErrorLog = f }
+
 func (p *ReverseProxy) logf(format string, args ...interface{}) {
-	if p.ErrorLog != nil {
+	switch {
+	case p.ErrorLog != nil:
 		p.ErrorLog.Printf(format, args...)
-	} else {
+	case defaultErrorLog != nil:
+		defaultErrorLog(fmt.Sprintf(format, args...))
+	default:
 		log.Printf(format, args...)
 	}
 }

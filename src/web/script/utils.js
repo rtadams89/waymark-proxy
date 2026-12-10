@@ -162,8 +162,8 @@ function wmFieldValue(el){
 // without a field (e.g. rows of a list that is saved with the area)
 function wmFieldValues(root){
     let r = $(root)[0];
-    // Keyed by position and id or name
-    let values = wmFields(root).map((el, i) => i + ":" + (el.id || el.name || el.tagName) + "=" + JSON.stringify(wmFieldValue(el)));
+    // Keyed by position and id or name; ids set by wmLinkFieldLabels are skipped
+    let values = wmFields(root).map((el, i) => i + ":" + ((el.hasAttribute("data-wm-auto-id") ? "" : el.id) || el.name || el.tagName) + "=" + JSON.stringify(wmFieldValue(el)));
     $(r).find("[data-wm-value]").each(function(){
         let untracked = $(this).closest("[data-wm-untracked]")[0];
         if (untracked && untracked !== r && $.contains(r, untracked)) return;
@@ -459,6 +459,7 @@ function wmLinkFieldLabels(root){
         }
         if (!control.id){
             control.id = "wmField" + (++wmLabelSeq);
+            control.setAttribute("data-wm-auto-id", "");
         }
         label.htmlFor = control.id;
     });
