@@ -21,7 +21,6 @@ import (
 	"time"
 
 	"github.com/go-acme/lego/v5/acme"
-	"github.com/go-acme/lego/v5/certcrypto"
 	"github.com/go-acme/lego/v5/certificate"
 	"github.com/go-acme/lego/v5/challenge/dns01"
 	"github.com/go-acme/lego/v5/challenge/http01"
@@ -322,7 +321,7 @@ func (a *ACMEHandler) obtainCert(progressID string, domains []string, certificat
 	request := certificate.ObtainRequest{
 		Domains: domains,
 		Bundle:  true,
-		KeyType: certcrypto.RSA2048,
+		KeyType: CertKeyType(),
 	}
 
 	challengeType := "HTTP-01"

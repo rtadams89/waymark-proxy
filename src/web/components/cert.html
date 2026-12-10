@@ -26,6 +26,7 @@
                     <th>Filename</th>
                     <th>Last Update</th>
                     <th>Expire At</th>
+                    <th>Key</th>
                     <th>Fallback</th>
                     <th>DNS Challenge</th>
                     <th class="no-sort">Actions</th>
@@ -367,6 +368,23 @@
         openTabById("dnscreds");
     }
 
+    // Key of a certificate, with a warning for ECDSA P-256 keys
+    function renderCertKeyCell(k){
+        if (!k || !k.key){
+            return "";
+        }
+        let cell = `<span style="white-space: nowrap;">${htmlEscape(k.key)}</span>`;
+        if (k.caKeyP256){
+            cell += ` <span class="ui mini red basic label" title="This certificate or a CA in its chain has an ECDSA P-256 key. Chrome stops trusting certificates from ECDSA P-256 CAs on March 15, 2027. Renew it with an ECDSA P-384 or RSA key (System &gt; Settings &gt; Advanced Settings &gt; Certificate Key Type), or get one from a CA without a P-256 key.">P-256 CA</span>`;
+        }else if (k.keyP256){
+            cell += ` <span class="ui mini orange basic label" title="Google and Mozilla recommend moving server keys off ECDSA P-256. Renew it with an ECDSA P-384 or RSA key (System &gt; Settings &gt; Advanced Settings &gt; Certificate Key Type).">Replace P-256</span>`;
+        }
+        if (!k.chainKnown){
+            cell += ` <i class="grey info circle icon" title="The file has no CA certificate, so the CA's key could not be checked."></i>`;
+        }
+        return cell;
+    }
+
     function initManagedDomainCertificateList(){
         //Load bindings first; render the list even if that fails
         $.get("/api/acme/dnsProfiles/bindings", function(bindings){
@@ -396,6 +414,7 @@
                         <td>${htmlEscape(entry.Filename)}</td>
                         <td>${htmlEscape(entry.LastModifiedDate)}</td>
                         <td class="${isExpired?"expired":"valid"} certdate">${htmlEscape(entry.ExpireDate)} (${!isExpired?entry.RemainingDays+" days left":"Expired"})</td>
+                        <td>${renderCertKeyCell(entry.Keys)}</td>
                         <td>${entry.IsFallback?"<i class='green check icon'></i>":""}</td>
                         <td>${renderDnsChallengeCell(entry.Filename, entry.UseDNS)}</td>
                         <td>
@@ -409,13 +428,14 @@
 
                 if (data.length == 0){
                     $("#certifiedDomainList").append(`<tr>
-                        <td colspan="4"><i class="ui times red circle icon"></i> No valid keypairs found</td>
+                        <td colspan="8"><i class="ui times red circle icon"></i> No valid keypairs found</td>
                     </tr>`);
                 }
             }
         })
     }
     initManagedDomainCertificateList();
+    tabSwitchEventBind["cert"] = initManagedDomainCertificateList;
 
     function handleDomainUploadByKeypress(){
         handleDomainKeysUpload(function(){

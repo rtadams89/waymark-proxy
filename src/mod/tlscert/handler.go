@@ -267,6 +267,7 @@ func (m *Manager) HandleListCertificate(w http.ResponseWriter, r *http.Request) 
 			RemainingDays    int
 			UseDNS           bool // Whether this cert is obtained via DNS challenge
 			IsFallback       bool // Whether this cert is the fallback/default cert
+			Keys             KeyCheck
 		}
 
 		results := []*CertInfo{}
@@ -317,6 +318,7 @@ func (m *Manager) HandleListCertificate(w http.ResponseWriter, r *http.Request) 
 				}
 			}
 
+			keys, _ := CheckCertificateKeys(certFilepath)
 			thisCertInfo := CertInfo{
 				Domain:           certDomain,
 				Filename:         filename,
@@ -325,6 +327,7 @@ func (m *Manager) HandleListCertificate(w http.ResponseWriter, r *http.Request) 
 				RemainingDays:    expiredIn,
 				UseDNS:           useDNSValidation,
 				IsFallback:       (filename == m.FallbackCert),
+				Keys:             keys,
 			}
 
 			results = append(results, &thisCertInfo)

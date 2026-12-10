@@ -3,12 +3,12 @@ package tlscert
 import (
 	"crypto/tls"
 	"crypto/x509"
-	"embed"
 	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/rtadams89/waymark-proxy/mod/info/logger"
 	"github.com/rtadams89/waymark-proxy/mod/utils"
@@ -37,13 +37,32 @@ type Manager struct {
 	hostSpecificTlsBehavior func(serverName string) (*HostSpecificTlsBehavior, error) // Function to get host specific TLS behavior, if nil, use global TLS options
 }
 
-//go:embed localhost.pem localhost.key
-var buildinCertStore embed.FS
-
 const (
 	defaultPublicCertFileMode os.FileMode = 0644
 	defaultPrivateKeyFileMode os.FileMode = 0600
+
+	// Served when no certificate matches and no fallback is set
+	localCertFile     = "./tmp/localhost.pem"
+	localKeyFile      = "./tmp/localhost.key"
+	localCertValidity = 10 * 365 * 24 * time.Hour
 )
+
+// EnsureLocalCert writes a new self-signed certificate for localhost unless
+// one with the current key type exists.
+func (m *Manager) EnsureLocalCert() error {
+	if CertificateKeyType(localCertFile) == CurrentKeyType() && utils.FileExists(localKeyFile) {
+		return nil
+	}
+	if err := os.MkdirAll(filepath.Dir(localCertFile), 0775); err != nil {
+		return err
+	}
+	if err := writeSelfSigned(localCertFile, localKeyFile, []string{"localhost"}, localCertValidity); err != nil {
+		m.Logger.PrintAndLog("tls", "Cannot write the self-signed certificate for connections no certificate matches", err)
+		return err
+	}
+	m.Logger.PrintAndLog("tls", "Self-signed certificate ("+CurrentKeyType().Name()+") written for connections no certificate matches", nil)
+	return nil
+}
 
 // writeFileWithMode joins relativeName onto baseDir and writes data to the
 // result with the exact requested permission bits.
@@ -79,20 +98,6 @@ func NewManager(certStore string, logger *logger.Logger) (*Manager, error) {
 		os.MkdirAll(certStore, 0775)
 	}
 
-	pubKey := "./tmp/localhost.pem"
-	priKey := "./tmp/localhost.key"
-
-	//Check if this is initial setup
-	if !utils.FileExists(pubKey) {
-		buildInPubKey, _ := buildinCertStore.ReadFile(filepath.Base(pubKey))
-		writeFileWithMode(filepath.Dir(pubKey), filepath.Base(pubKey), buildInPubKey, defaultPublicCertFileMode)
-	}
-
-	if !utils.FileExists(priKey) {
-		buildInPriKey, _ := buildinCertStore.ReadFile(filepath.Base(priKey))
-		writeFileWithMode(filepath.Dir(priKey), filepath.Base(priKey), buildInPriKey, defaultPrivateKeyFileMode)
-	}
-
 	thisManager := Manager{
 		CertStore:               certStore,
 		LoadedCerts:             []*CertCache{},
@@ -109,6 +114,8 @@ func NewManager(certStore string, logger *logger.Logger) (*Manager, error) {
 			thisManager.FallbackCert = fb.FallbackCert
 		}
 	}
+
+	thisManager.EnsureLocalCert()
 
 	err := thisManager.UpdateLoadedCertList()
 	if err != nil {
@@ -252,8 +259,8 @@ func (m *Manager) GetCert(helloInfo *tls.ClientHelloInfo) (*tls.Certificate, err
 // GetCertificateByHostname returns the certificate and private key for a given hostname
 func (m *Manager) GetCertificateByHostname(hostname string) (string, string, error) {
 	//Check if the domain corrisponding cert exists
-	pubKey := "./tmp/localhost.pem"
-	priKey := "./tmp/localhost.key"
+	pubKey := localCertFile
+	priKey := localKeyFile
 
 	tlsBehavior, err := m.hostSpecificTlsBehavior(hostname)
 	if err != nil {

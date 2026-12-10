@@ -406,7 +406,7 @@ func KeyBytes(clusterKey string) []byte {
 
 // SelfSignedTLS returns a throwaway certificate for the sync listener.
 func SelfSignedTLS() (tls.Certificate, error) {
-	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	k, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
 	if err != nil {
 		return tls.Certificate{}, err
 	}

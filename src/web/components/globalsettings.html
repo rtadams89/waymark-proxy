@@ -297,6 +297,18 @@
                     </div>
                 </div>
 
+                <!-- Certificate keys -->
+                <div class="ingressSettingGroup">
+                    <div id="certKeyTypeArea" class="ui form">
+                        <span class="ingressFieldLabel">Certificate Key Type</span>
+                        <small class="ingressFieldHint">The key of new ACME certificates (including renewals) and of the self-signed certificates Waymark creates. Existing ACME certificates change at their next renewal; Waymark's own self-signed certificates are replaced when you save. ECDSA P-384 keeps the whole chain off ECDSA P-256, which Chrome stops trusting for CAs on March 15, 2027, and meets CNSA 1.0.</small>
+                        <div class="field" style="max-width: 20em; margin-top: 0.5em;">
+                            <select id="certKeyType"></select>
+                        </div>
+                        <button id="certKeyTypeSaveBtn" class="ui basic small button" onclick="saveCertKeyType(); return false;"><i class="ui green save icon"></i> Save</button>
+                    </div>
+                </div>
+
                 <!-- Protocols -->
                 <div class="ingressSettingGroup">
                     <div class="ingressGroupTitle">Protocols</div>
@@ -410,6 +422,7 @@
     let incomingPortArea = wmTrackChanges("#incomingPortArea", {saveButton: "#incomingPortSaveBtn", noteAfter: "#incomingPortArea > .action.input"});
     let tlsProfileArea = wmTrackChanges("#tlsProfile", {saveButton: "#tlsProfileSaveBtn", onDiscard: function(){ renderTlsProfileSlider($("#tlsProfileValue").val()); }});
     let proxyTimeoutArea = wmTrackChanges("#proxyTimeoutArea", {saveButton: "#proxyTimeoutSaveBtn"});
+    let certKeyTypeArea = wmTrackChanges("#certKeyTypeArea", {saveButton: "#certKeyTypeSaveBtn"});
 
     function initIncomingPortSetting(){
         $.get("/api/proxy/status", function(data){
@@ -571,6 +584,45 @@
             }
         });
     }
+
+    function initCertKeyTypeSetting(){
+        $.get("/api/cert/keyType", function(data){
+            if (!data || data.error != undefined){
+                return;
+            }
+            let sel = $("#certKeyType").empty();
+            data.keyTypes.forEach(function(k){
+                let label = k.name + (k.id == data.default ? " (recommended)" : "");
+                sel.append($("<option></option>").val(k.id).text(label));
+            });
+            sel.val(data.keyType);
+            certKeyTypeArea.reset();
+        });
+    }
+
+    function saveCertKeyType(){
+        let keyType = $("#certKeyType").val();
+        $("#certKeyTypeSaveBtn").addClass("loading disabled");
+        $.cjax({
+            url: "/api/cert/keyType",
+            method: "POST",
+            data: {keyType: keyType},
+            success: function(data){
+                $("#certKeyTypeSaveBtn").removeClass("loading disabled");
+                if (data.error != undefined){
+                    msgbox(data.error, false, 5000);
+                }else{
+                    msgbox("Key type of new certificates set to " + $("#certKeyType option:selected").text().replace(" (recommended)", ""));
+                    certKeyTypeArea.reset();
+                }
+            },
+            error: function(){
+                $("#certKeyTypeSaveBtn").removeClass("loading disabled");
+                msgbox("Failed to save the key type", false);
+            }
+        });
+    }
+    initCertKeyTypeSetting();
 
     function initTlsProfileSetting(){
         $.get("/api/cert/tlsProfile", function(data){

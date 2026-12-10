@@ -425,7 +425,7 @@ func adminApply(old, want *dynamicproxy.ProxyEndpoint) error {
 }
 
 // adminCertSync writes a new self-signed certificate when the rule uses it
-// and it does not cover every host.
+// and it does not cover every host or has another key type.
 func adminCertSync(ep *dynamicproxy.ProxyEndpoint) {
 	if ep == nil || !adminTLSAuto(ep.TlsOptions) {
 		return
@@ -433,8 +433,9 @@ func adminCertSync(ep *dynamicproxy.ProxyEndpoint) {
 	names := append([]string{ep.RootOrMatchingDomain}, ep.MatchingDomainAlias...)
 	sorted := append([]string{}, names...)
 	sort.Strings(sorted)
-	have := tlscert.CertificateNames(filepath.Join(CONF_CERT_STORE, adminCertName+".pem"))
-	if strings.Join(have, ",") == strings.Join(sorted, ",") {
+	certFile := filepath.Join(CONF_CERT_STORE, adminCertName+".pem")
+	have := tlscert.CertificateNames(certFile)
+	if strings.Join(have, ",") == strings.Join(sorted, ",") && tlscert.CertificateKeyType(certFile) == tlscert.CurrentKeyType() {
 		return
 	}
 	if err := tlscert.WriteSelfSignedCertificate(CONF_CERT_STORE, adminCertName, names, adminCertValidity); err != nil {
@@ -444,7 +445,7 @@ func adminCertSync(ep *dynamicproxy.ProxyEndpoint) {
 	if tlsCertManager != nil {
 		tlsCertManager.UpdateLoadedCertList()
 	}
-	SystemWideLogger.PrintAndLog("admin-rule", "Self-signed certificate "+adminCertName+" written for "+strings.Join(names, ", "), nil)
+	SystemWideLogger.PrintAndLog("admin-rule", "Self-signed certificate "+adminCertName+" ("+tlscert.CurrentKeyType().Name()+") written for "+strings.Join(names, ", "), nil)
 }
 
 func initAdminRule() {

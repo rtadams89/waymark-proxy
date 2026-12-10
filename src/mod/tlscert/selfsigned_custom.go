@@ -4,9 +4,8 @@ package tlscert
 // certificate for a connection without SNI.
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
 	"crypto/rand"
+	"crypto/rsa"
 	"crypto/x509"
 	"crypto/x509/pkix"
 	"encoding/pem"
@@ -22,23 +21,35 @@ import (
 	"github.com/rtadams89/waymark-proxy/mod/utils"
 )
 
-// WriteSelfSignedCertificate writes a self-signed ECDSA P-256 certificate
-// for names (host names and IP addresses; the first is the common name) to
-// dir/name.pem and its key to dir/name.key.
+// WriteSelfSignedCertificate writes a self-signed certificate with the
+// current key type for names (host names and IP addresses; the first is the
+// common name) to dir/name.pem and its key to dir/name.key.
 func WriteSelfSignedCertificate(dir, name string, names []string, validFor time.Duration) error {
-	if len(names) == 0 {
-		return errors.New("no names for the certificate")
-	}
 	if strings.ContainsAny(name, `/\`) || name == "" || name == "." || name == ".." {
 		return errors.New("invalid certificate name")
 	}
-	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err := os.MkdirAll(dir, 0775); err != nil {
+		return err
+	}
+	return writeSelfSigned(filepath.Join(dir, name+".pem"), filepath.Join(dir, name+".key"), names, validFor)
+}
+
+func writeSelfSigned(certPath, keyPath string, names []string, validFor time.Duration) error {
+	if len(names) == 0 {
+		return errors.New("no names for the certificate")
+	}
+	kt := CurrentKeyType()
+	key, err := kt.Generate()
 	if err != nil {
 		return err
 	}
 	serial, err := rand.Int(rand.Reader, new(big.Int).Lsh(big.NewInt(1), 127))
 	if err != nil {
 		return err
+	}
+	usage := x509.KeyUsageDigitalSignature
+	if _, ok := key.(*rsa.PrivateKey); ok {
+		usage |= x509.KeyUsageKeyEncipherment
 	}
 	tmpl := x509.Certificate{
 		SerialNumber: serial,
@@ -49,33 +60,53 @@ func WriteSelfSignedCertificate(dir, name string, names []string, validFor time.
 		},
 		NotBefore:             time.Now().Add(-time.Hour),
 		NotAfter:              time.Now().Add(validFor),
-		KeyUsage:              x509.KeyUsageKeyEncipherment | x509.KeyUsageDigitalSignature,
+		KeyUsage:              usage,
 		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
 		BasicConstraintsValid: true,
 	}
+	seen := map[string]bool{}
 	for _, n := range names {
+		if n == "" || seen[n] {
+			continue
+		}
+		seen[n] = true
 		if ip := net.ParseIP(n); ip != nil {
 			tmpl.IPAddresses = append(tmpl.IPAddresses, ip)
 		} else {
 			tmpl.DNSNames = append(tmpl.DNSNames, n)
 		}
 	}
-	der, err := x509.CreateCertificate(rand.Reader, &tmpl, &tmpl, &key.PublicKey, key)
+	der, err := x509.CreateCertificate(rand.Reader, &tmpl, &tmpl, key.Public(), key)
 	if err != nil {
 		return err
 	}
-	keyDER, err := x509.MarshalECPrivateKey(key)
+	keyPEM, err := encodePrivateKey(key)
 	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(dir, 0775); err != nil {
 		return err
 	}
 	// Write the key first
-	if err := utils.WriteFileAtomic(filepath.Join(dir, name+".key"), pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: keyDER}), defaultPrivateKeyFileMode); err != nil {
+	if err := utils.WriteFileAtomic(keyPath, keyPEM, defaultPrivateKeyFileMode); err != nil {
 		return err
 	}
-	return utils.WriteFileAtomic(filepath.Join(dir, name+".pem"), pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), defaultPublicCertFileMode)
+	return utils.WriteFileAtomic(certPath, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}), defaultPublicCertFileMode)
+}
+
+// CertificateKeyType is the KeyType of the certificate in file, or "" when
+// it cannot be read or has another key.
+func CertificateKeyType(file string) KeyType {
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return ""
+	}
+	block, _ := pem.Decode(b)
+	if block == nil {
+		return ""
+	}
+	c, err := x509.ParseCertificate(block.Bytes)
+	if err != nil {
+		return ""
+	}
+	return KeyTypeOf(c.PublicKey)
 }
 
 // CertificateNames returns the sorted host names and IP addresses the

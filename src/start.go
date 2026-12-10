@@ -112,6 +112,8 @@ func startupSequence() {
 	})
 	initAdminSetupCode()
 
+	initCertKeyType()
+
 	//Create a TLS certificate manager
 	tlsCertManager, err = tlscert.NewManager(CONF_CERT_STORE, SystemWideLogger)
 	if err != nil {

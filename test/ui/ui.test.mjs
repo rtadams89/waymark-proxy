@@ -373,6 +373,33 @@ async function main() {
         assert((await api("/api/cert/tlsProfile", { profile: saved })) == "OK", "could not put the profile back");
     });
 
+    await test("certificate key type: P-384 by default, saved with Save, self-signed certificates follow it", async () => {
+        await openTab("globalsettings");
+        await sleep(800);
+        const saved = await api("/api/cert/keyType", {}, "GET");
+        assert(saved.keyType == "ecdsa-p384", "the default key type is not ECDSA P-384: " + JSON.stringify(saved));
+        const options = await ev(() => $("#certKeyType option").map(function(){ return this.value; }).get());
+        assert(JSON.stringify(options) == JSON.stringify(["ecdsa-p384", "rsa-2048", "rsa-3072", "rsa-4096"]), "unexpected key types: " + options);
+        assert(await ev(() => $("#certKeyType").val()) == "ecdsa-p384", "the setting does not show the saved key type");
+        assert(!(await ev(() => wmHasUnsavedChanges())), "the page reports changes right after opening");
+        await ev(() => $("#certKeyType").val("rsa-2048").trigger("change"));
+        await sleep(200);
+        assert(await ev(() => $("#certKeyTypeSaveBtn").hasClass("wmUnsaved")), "Save is not highlighted after picking a key type");
+        assert((await api("/api/cert/keyType", {}, "GET")).keyType == "ecdsa-p384", "picking a key type saved it without Save");
+        await ev(() => $("#certKeyTypeSaveBtn").click());
+        await sleep(2500);
+        assert((await api("/api/cert/keyType", {}, "GET")).keyType == "rsa-2048", "Save did not save the key type");
+        const keyOf = async name => ((await api("/api/cert/list?date=true", {}, "GET")).find(c => c.Filename == name) || {}).Keys;
+        assert((await keyOf("waymark-admin-console")).key == "RSA 2048", "the admin console certificate was not replaced: " + JSON.stringify(await keyOf("waymark-admin-console")));
+        await openTab("cert");
+        await sleep(1500);
+        assert(/RSA 2048/.test(await ev(() => $("#certifiedDomainList").text())), "the certificate list does not show the key");
+        assert((await api("/api/cert/keyType", { keyType: "ecdsa-p256" })).error, "ECDSA P-256 was accepted");
+        assert((await api("/api/cert/keyType", { keyType: "ecdsa-p384" })) == "OK", "could not put the key type back");
+        await sleep(1000);
+        assert((await keyOf("waymark-admin-console")).key == "ECDSA P-384", "the admin console certificate is not ECDSA P-384 again");
+    });
+
     await test("TLS profile exceptions: add, test, reorder, save and remove", async () => {
         await openTab("globalsettings");
         await sleep(800);

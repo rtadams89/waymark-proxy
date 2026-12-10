@@ -9,6 +9,18 @@ This file lists Waymark Proxy's changes.
 - **MAJOR** (2.0.0): changes that need action when upgrading.
 - The version lives in `src/version_custom.go` (`PRODUCT_VERSION`). Release tags are `v<version>` (`v1.0.0`); CI refuses a tag that doesn't match the version built into the binary.
 
+## 3.10.0
+
+**New**
+- **Certificate key type** (System > Settings > Advanced Settings): ECDSA P-384, RSA 2048, RSA 3072 or RSA 4096. It applies to new ACME certificates and renewals, and to self-signed certificates. The default is ECDSA P-384, which keeps the chain off ECDSA P-256 (Chrome stops trusting ECDSA P-256 CAs on March 15, 2027) and meets CNSA 1.0.
+- The certificate list has a **Key** column. It flags certificates with an ECDSA P-256 key, and those whose chain (or which, when self-signed, themselves) has an ECDSA P-256 CA key.
+
+**Changes**
+- ACME certificates were RSA 2048. After upgrading they are renewed with ECDSA P-384 keys, unless you choose another key type. With Let's Encrypt they then chain to its ECDSA P-384 intermediates and root. Choose RSA 2048 if very old clients must still connect.
+- Self-signed certificates (the admin console rule's, "Generate self-signed" in the certificate manager, and the one served when no certificate matches) use the key type. Waymark replaces the admin console rule's certificate and the no-match certificate at startup and when the key type changes; browsers that trusted the old admin console certificate need to trust the new one.
+- The certificate served when no certificate matches and no fallback is set is generated for each installation. It was a certificate built into the binary, with the same key on every installation.
+- The HA sync listener's certificate uses ECDSA P-384.
+
 ## 3.9.0
 
 **New**

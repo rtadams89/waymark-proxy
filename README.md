@@ -129,6 +129,8 @@ Traefik and Caddy are excellent when your configuration lives in files or contai
 
 **Certificates**
 - ACME certificates from Let's Encrypt or another CA, with HTTP or DNS challenges and automatic renewal.
+- **Certificate key type** (**System > Settings > Advanced Settings**): ECDSA P-384 (the default), RSA 2048, RSA 3072 or RSA 4096, for new and renewed ACME certificates and the self-signed certificates Waymark creates. The certificate list shows each certificate's key and flags ECDSA P-256 keys, including CAs in the chain, which Chrome stops trusting on March 15, 2027.
+- **Post-quantum key exchange:** TLS 1.3 connections use hybrid X25519MLKEM768 with clients that offer it (current Chrome, Edge and Firefox), and P-384 and X25519 with others.
 - **DNS credential sets** for DNS challenges: save a provider token once and use it for any number of certificates.
 - **TLS profiles** after Mozilla's guidelines (**System > Settings > Advanced Settings**): Modern (TLS 1.3 only), Intermediate (TLS 1.2 limited to forward-secret AEAD cipher suites; the default for new installs), Compatible (Go's default suites, including CBC) or Legacy (adds TLS 1.0 and 1.1). **Exceptions** give clients from chosen addresses, networks, countries or ACL objects a different profile, and failed handshakes are logged with the reason.
 - After adding a proxy rule, Waymark offers to get its certificate through the same ACME tool.

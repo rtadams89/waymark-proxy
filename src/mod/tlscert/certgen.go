@@ -1,49 +1,13 @@
 package tlscert
 
 import (
-	"crypto/ecdsa"
-	"crypto/elliptic"
-	"crypto/rand"
-	"crypto/x509"
-	"crypto/x509/pkix"
-	"encoding/pem"
-	"math/big"
-	"os"
 	"time"
 )
 
-// GenerateSelfSignedCertificate generates a self-signed ECDSA certificate and saves it to the specified files.
+// GenerateSelfSignedCertificate writes a self-signed certificate with the
+// current key type for cn and sans to certFile and keyFile in the
+// certificate store.
 func (m *Manager) GenerateSelfSignedCertificate(cn string, sans []string, certFile string, keyFile string) error {
-	privKey, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		m.Logger.PrintAndLog("tls", "Failed to generate private key", err)
-		return err
-	}
-
-	template := x509.Certificate{
-		SerialNumber: big.NewInt(time.Now().UnixNano()),
-		Subject: pkix.Name{
-			CommonName:         cn,                        // Common Name for the certificate
-			Organization:       []string{"Waymark Proxy"}, // Organization name
-			OrganizationalUnit: []string{"Self-signed"},   // Organizational Unit
-			Country:            []string{"US"},            // Country code
-		},
-		NotBefore:             time.Now(),
-		NotAfter:              time.Now().Add(365 * 24 * time.Hour), // valid for 1 year
-		KeyUsage:              x509.KeyUsageKeyEncipherment | x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
-		ExtKeyUsage:           []x509.ExtKeyUsage{x509.ExtKeyUsageClientAuth, x509.ExtKeyUsageServerAuth},
-		BasicConstraintsValid: true,
-		DNSNames:              sans, // Subject Alternative Names
-	}
-
-	// Create self-signed certificate
-	certDER, err := x509.CreateCertificate(rand.Reader, &template, &template, &privKey.PublicKey, privKey)
-	if err != nil {
-		m.Logger.PrintAndLog("tls", "Failed to create certificate", err)
-		return err
-	}
-
-	// Resolve both paths within the certificate store
 	certPath, err := safeJoin(m.CertStore, certFile)
 	if err != nil {
 		m.Logger.PrintAndLog("tls", "Rejected unsafe certificate filename: "+certFile, err)
@@ -54,34 +18,10 @@ func (m *Manager) GenerateSelfSignedCertificate(cn string, sans []string, certFi
 		m.Logger.PrintAndLog("tls", "Rejected unsafe key filename: "+keyFile, err)
 		return err
 	}
-
-	// Remove old certificate file if it exists
-	if _, err := os.Stat(certPath); err == nil {
-		os.Remove(certPath)
-	}
-
-	// Remove old key file if it exists
-	if _, err := os.Stat(keyPath); err == nil {
-		os.Remove(keyPath)
-	}
-
-	err = writeFileWithMode(m.CertStore, certFile, pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: certDER}), defaultPublicCertFileMode)
-	if err != nil {
-		m.Logger.PrintAndLog("tls", "Failed to write certificate to file: "+certFile, err)
+	if err := writeSelfSigned(certPath, keyPath, append([]string{cn}, sans...), 365*24*time.Hour); err != nil {
+		m.Logger.PrintAndLog("tls", "Failed to generate the self-signed certificate "+certFile, err)
 		return err
 	}
-
-	// Encode private key to PEM
-	privBytes, err := x509.MarshalECPrivateKey(privKey)
-	if err != nil {
-		m.Logger.PrintAndLog("tls", "Unable to marshal ECDSA private key", err)
-		return err
-	}
-	err = writeFileWithMode(m.CertStore, keyFile, pem.EncodeToMemory(&pem.Block{Type: "EC PRIVATE KEY", Bytes: privBytes}), defaultPrivateKeyFileMode)
-	if err != nil {
-		m.Logger.PrintAndLog("tls", "Failed to write private key to file: "+keyFile, err)
-		return err
-	}
-	m.Logger.PrintAndLog("tls", "Certificate and key generated: "+certFile+", "+keyFile, nil)
+	m.Logger.PrintAndLog("tls", "Self-signed certificate ("+CurrentKeyType().Name()+") generated: "+certFile+", "+keyFile, nil)
 	return nil
 }
