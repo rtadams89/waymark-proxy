@@ -160,7 +160,7 @@
         <h2>TLS Settings</h2>
         <p>How Waymark's HTTPS listeners negotiate TLS with clients, and the key type of the certificates it creates.</p>
         <div id="tlsOffNote" class="ui yellow message" style="display:none;">
-            <i class="exclamation triangle icon"></i> HTTPS is turned off on Proxy &gt; Listeners, so these settings only apply once it is on.
+            <i class="exclamation triangle icon"></i> HTTPS is turned off on System &gt; Listeners, so these settings only apply once it is on.
         </div>
     </div>
     <div class="ui basic segment">
@@ -256,7 +256,7 @@
         <!-- Certificate keys -->
         <div class="ingressSettingGroup">
             <div id="certKeyTypeArea" class="ui form">
-                <span class="ingressFieldLabel">Certificate Key Type</span>
+                <label class="ingressFieldLabel" for="certKeyType">Certificate Key Type</label>
                 <small class="ingressFieldHint">The key of new ACME certificates (including renewals) and of the self-signed certificates Waymark creates. Existing ACME certificates change at their next renewal; Waymark's own self-signed certificates are replaced when you save. ECDSA P-384 keeps the whole chain off ECDSA P-256, which Chrome stops trusting for CAs on March 15, 2027, and meets CNSA 1.0.</small>
                 <div class="field" style="max-width: 20em; margin-top: 0.5em;">
                     <select id="certKeyType"></select>

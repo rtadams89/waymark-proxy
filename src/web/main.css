@@ -107,34 +107,6 @@ body.darkTheme .menubar{
     z-index: 1000;
 }
 
-/* Confirm Box */
-#confirmBox{
-    position: fixed;
-    z-index: 999;
-    bottom: 1em;
-    right: 1em;
-    min-width: 300px;
-    background-color: #ffffff;
-    color: rgb(65, 65, 65);
-    box-shadow: 10px 10px 5px -2px rgba(0,0,0,0.13);
-}
-
-#confirmBox .confirmBoxBody{
-    padding: 1em;
-}
-
-#confirmBox .ui.progress .bar{
-    background: var(--accent) !important;
-}
-
-#confirmBox .confirmBoxBody .button{
-    margin-top: -0.4em;
-}
-
-#confirmBox .questionToConfirm{
-    margin-top: -0.2em;
-}
-
 /* Standard containers */
 .standardContainer{
     position: relative;
@@ -739,3 +711,12 @@ body.darkTheme .menudivider{
 /* Update available pill next to the logo (script/updateNotice.js) */
 .menubar .updPill{ display: inline-block; padding: 0.25em 0.8em; border-radius: 1em; font-weight: 600; font-size: 0.85em; white-space: nowrap;
     color: var(--accent_strong, #0f766e); background: var(--accent_soft, rgba(20,184,166,0.15)); }
+
+/* Wide tables scroll on their own on small screens */
+@media screen and (max-width: 767px) {
+    .functiontab table.ui.unstackable.table{
+        display: block;
+        max-width: 100%;
+        overflow-x: auto;
+    }
+}

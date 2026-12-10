@@ -504,7 +504,7 @@
                             //Updated
                             //Check for case if the port is invalid default ports
                             if ($("#incomingPort").val() == "80" && thisValue == true){
-                                confirmBox("Change listen port to :443?", function(choice){
+                                wmConfirm("HTTPS is on, but the proxy listens on port 80. Change the listening port to 443?", function(choice){
                                     if (choice == true){
                                         $("#incomingPort").val("443");
                                         handlePortChange();
@@ -512,7 +512,7 @@
                                 });
 
                             }else if ($("#incomingPort").val() == "443" && thisValue == false){
-                                confirmBox("Change listen port to :80?", function(choice){
+                                wmConfirm("HTTPS is off, but the proxy listens on port 443. Change the listening port to 80?", function(choice){
                                     if (choice == true){
                                         $("#incomingPort").val("80");
                                         handlePortChange();

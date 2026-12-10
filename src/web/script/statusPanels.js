@@ -35,7 +35,7 @@
         { id: "topPaths",           group: "Details",       label: "Top requested paths",             def: true,  sizes: DETAIL },
         { id: "requestMethods",     group: "Details",       label: "Request methods",                 def: true,  sizes: DETAIL },
         { id: "tlsOverview",        group: "Details",       label: "SSL / TLS overview",              def: true,  sizes: DETAIL },
-        { id: "waf",                group: "Details",       label: "Web application firewall",        def: true,  sizes: WIDE },
+        { id: "waf",                group: "Details",       label: "Firewall (WAF)",                  def: true,  sizes: WIDE },
         { id: "systemResources",    group: "Details",       label: "System resources and uptime",     def: true,  sizes: DETAIL }
     ];
     const SIZE_LABELS = { quarter: "¼", third: "⅓", half: "½", twothirds: "⅔", full: "Full" };

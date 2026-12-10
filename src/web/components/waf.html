@@ -20,7 +20,7 @@
 </style>
 <div class="standardContainer">
     <div class="ui basic segment">
-        <h2>Web Application Firewall</h2>
+        <h2>Firewall (WAF)</h2>
         <p>Inspects requests to proxy rules with the <a href="https://coreruleset.org" target="_blank" rel="noopener">OWASP Core Rule Set</a> (<span id="wafCrsVersion">-</span>) and logs or blocks attacks such as SQL injection, cross-site scripting and path traversal. Each rule has its own mode (rule editor &gt; Firewall). Events are kept on each node: this page shows those of <span class="wafMono" id="wafNodeName"></span>.</p>
     </div>
 
@@ -91,8 +91,8 @@
             </div>
             <div>
                 <span class="wafHint" id="wafPageInfo"></span>
-                <button class="ui basic icon button" id="wafPrevBtn" onclick="wafLoadEvents(Math.max(0, wafPage.offset - wafPage.limit)); return false;"><i class="left chevron icon"></i></button>
-                <button class="ui basic icon button" id="wafNextBtn" onclick="wafLoadEvents(wafPage.offset + wafPage.limit); return false;"><i class="right chevron icon"></i></button>
+                <button class="ui basic icon button" id="wafPrevBtn" title="Newer events" aria-label="Newer events" onclick="wafLoadEvents(Math.max(0, wafPage.offset - wafPage.limit)); return false;"><i class="left chevron icon"></i></button>
+                <button class="ui basic icon button" id="wafNextBtn" title="Older events" aria-label="Older events" onclick="wafLoadEvents(wafPage.offset + wafPage.limit); return false;"><i class="right chevron icon"></i></button>
             </div>
         </div>
     </div>
@@ -410,7 +410,7 @@
                     body.append(`<tr><td class="wafMono">${htmlEscape(r.rule)}</td><td colspan="5" class="wafHint">Admin console: not inspected</td></tr>`);
                     return;
                 }
-                let select = `<select class="wafRuleMode" data-rule="${htmlEscape(r.rule)}">
+                let select = `<select class="wafRuleMode" data-rule="${htmlEscape(r.rule)}" aria-label="${htmlEscape("Firewall mode of " + r.rule)}">
                     ${["", "detect", "block"].map(m => `<option value="${m}" ${(s.mode || "") == m ? "selected" : ""}>${modeName(m)}</option>`).join("")}
                 </select>`;
                 body.append(`<tr>

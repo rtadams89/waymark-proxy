@@ -411,58 +411,6 @@ body.darkTheme .ui.form .grouped.fields label {
     color: var(--text_color) !important;
 }
 
-/* Confirm Box */
-
-body.darkTheme .confirmBoxBody {
-    background-color: var(--text_color_inverted) !important;
-    color: var(--text_color) !important;
-    border: 1px solid var(--divider_color) !important;
-}
-
-body.darkTheme .confirmBoxBody .ui.button {
-    color: var(--button_color) !important;
-    border: 1px solid var(--button_border_color) !important;
-}
-
-body.darkTheme .confirmBoxBody .ui.button:hover {
-    background-color: var(--button_hover_bg) !important;
-    color: var(--button_hover_color) !important;
-    border: 1px solid var(--button_border_color) !important;
-}
-
-body.darkTheme .confirmBoxBody .ui.red.button {
-    color: var(--button_red_color) !important;
-    border: 1px solid var(--button_red_border_color) !important;
-}
-
-body.darkTheme .confirmBoxBody .ui.red.button:hover {
-    background-color: #380a0a !important;
-    color: var(--button_red_hover_color) !important;
-}
-
-body.darkTheme .confirmBoxBody .ui.green.button {
-    color: var(--button_green_color) !important;
-    border: 1px solid var(--button_green_border_color) !important;
-}
-
-body.darkTheme .confirmBoxBody .ui.green.button:hover {
-    background-color: #0a380a !important;
-    color: var(--button_green_hover_color) !important;
-}
-
-body.darkTheme .confirmBoxBody .questionToConfirm {
-    color: var(--text_color) !important;
-}
-
-body.darkTheme #confirmBox .ui.top.attached.progress{
-    background-color: var(--theme_highlight) !important;
-}
-
-body.darkTheme #confirmBox .ui.top.attached.progress .bar {
-    background-color: var(--buttom_toggle_active) !important;
-}
-
-
 /*
     HTTP Proxy Table
 */

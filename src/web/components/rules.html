@@ -435,14 +435,14 @@
                     reloadUptimeList();
                     //Check if it is a new subdomain and TLS enabled
                     if ($("#tls").checkbox("is checked")){
-                        confirmBox("Proxy rule added. Get a TLS certificate for " + rootname.split(",").map(d => d.trim()).join(", ") + "?", function(choice){
+                        wmConfirm("Proxy rule added. Get a TLS certificate for " + rootname.split(",").map(d => d.trim()).join(", ") + "?", function(choice){
                             if (choice == true){
                                 //Open the ACME tool on Certificates > ACME and Auto-Renew
                                 wmGetCertificate(rootname);
                             }else{
                                 msgbox("Proxy rule added");
                             }
-                        });
+                        }, {okText: "Get certificate", cancelText: "Not now"});
                     }else{
                         msgbox("Proxy rule added");
                     }

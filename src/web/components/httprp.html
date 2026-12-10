@@ -558,13 +558,6 @@
                                     <small>Use filename for hostname matching, faster but less accurate</small>
                                 </label>
                             </div>
-                            <div class="ui disabled checkbox" style="margin-top: 0.4em;">
-                                <input type="checkbox" class="Tls_EnableAutoHTTPS">
-                                <label>Enable Auto HTTPS (WIP)<br>
-                                    <small>Automatically request a certificate for the domain</small>
-                                </label>
-                            </div>
-                            
                             <br>
                             <div class="ui divider"></div>
                             <button class="ui basic small button getCertificateBtn" style="margin-left: 0.4em; margin-top: 0.4em;"><i class="green lock icon"></i> Get Certificate</button>
@@ -1159,11 +1152,9 @@
     function saveTlsConfigs(uuid, callback=undefined){
         let enableSNI = $("#httprpEditModal .Tls_EnableSNI")[0].checked;
         let enableLegacyCertificateMatching = $("#httprpEditModal .Tls_EnableLegacyCertificateMatching")[0].checked;
-        let enableAutoHTTPS = $("#httprpEditModal .Tls_EnableAutoHTTPS")[0].checked;
         let newTlsOption = {
             "DisableSNI": !enableSNI,
             "DisableLegacyCertificateMatching": !enableLegacyCertificateMatching,
-            "EnableAutoHTTPS": enableAutoHTTPS,
         }
         $.cjax({
             url: "/api/proxy/setTlsConfig",
@@ -2510,19 +2501,15 @@
         if (subd.TlsOptions){
             editor.find(".Tls_EnableSNI").prop("checked", !subd.TlsOptions.DisableSNI);
             editor.find(".Tls_EnableLegacyCertificateMatching").prop("checked", !subd.TlsOptions.DisableLegacyCertificateMatching);
-            editor.find(".Tls_EnableAutoHTTPS").prop("checked", !!subd.TlsOptions.EnableAutoHTTPS);
         }else{
             //Use default options
             editor.find(".Tls_EnableSNI").prop("checked", true);
             editor.find(".Tls_EnableLegacyCertificateMatching").prop("checked", true);
-            editor.find(".Tls_EnableAutoHTTPS").prop("checked", false);
         }
       
         editor.find(".Tls_EnableSNI").off("change").on("change", function() {
         });
         editor.find(".Tls_EnableLegacyCertificateMatching").off("change").on("change", function() {
-        });
-        editor.find(".Tls_EnableAutoHTTPS").off("change").on("change", function() {
         });
 
         /* Quick access to get certificate for the current host */

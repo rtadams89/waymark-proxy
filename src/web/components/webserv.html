@@ -400,7 +400,7 @@
                     //Check if the new value is same as listening port
                     let rpListeningPort = $("#incomingPort").val();
                     if (rpListeningPort == newPort){
-                        confirmBox("This setting might cause port conflict. Continue Anyway?", function(choice){
+                        wmConfirm("The static web server would use the proxy's listening port (" + newPort + "), so one of them cannot start. Use it anyway?", function(choice){
                             if (choice == true){
                                 //Continue anyway
                                 $.cjax({

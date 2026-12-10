@@ -96,7 +96,10 @@ sudo sysctl --system</pre></div>
             <div class="two fields">
                 <div class="field">
                     <label>VRRP password <span class="haHint">(optional, up to 8 letters or digits)</span></label>
-                    <input type="text" id="haPassword" maxlength="8" autocomplete="off">
+                    <div class="ui action input">
+                        <input type="password" id="haPassword" maxlength="8" autocomplete="new-password" spellcheck="false">
+                        <button class="ui basic icon button" title="Show or hide" aria-label="Show or hide the VRRP password" onclick="haToggleSecret('#haPassword'); return false;"><i class="eye icon"></i></button>
+                    </div>
                 </div>
                 <div class="field">
                     <label>&nbsp;</label>
@@ -119,7 +122,7 @@ sudo sysctl --system</pre></div>
                     <label>Cluster key <span class="haHint">(the same on every node; keep it secret)</span></label>
                     <div class="ui action input">
                         <input type="password" id="haClusterKey" class="haMono" autocomplete="off" spellcheck="false">
-                        <button class="ui basic icon button" title="Show or hide" onclick="haToggleKey(); return false;"><i class="eye icon"></i></button>
+                        <button class="ui basic icon button" title="Show or hide" aria-label="Show or hide the cluster key" onclick="haToggleSecret('#haClusterKey'); return false;"><i class="eye icon"></i></button>
                         <button class="ui basic button" onclick="haNewKey(); return false;">Generate</button>
                     </div>
                 </div>
@@ -571,8 +574,8 @@ sudo sysctl --system</pre></div>
             });
         };
 
-        window.haToggleKey = function(){
-            let f = $("#haClusterKey");
+        window.haToggleSecret = function(selector){
+            let f = $(selector);
             f.attr("type", f.attr("type") == "password" ? "text" : "password");
         };
 

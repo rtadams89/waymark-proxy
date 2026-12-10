@@ -694,6 +694,32 @@ async function main() {
         assert(saved.order.length == 0 && Object.keys(saved.visible).length == 0 && Object.keys(saved.sizes).length == 0, "Reset did not clear the layout");
     });
 
+    await test("every page fits a phone screen, and every field and icon button has a name", async () => {
+        const problems = [];
+        await page.setViewportSize({ width: 390, height: 844 });
+        try {
+            for (const t of TABS) {
+                await openTab(t);
+                const r = await ev(t => {
+                    const root = document.getElementById(t);
+                    const vis = e => e.offsetParent !== null;
+                    const named = e => (e.labels && e.labels.length) || e.getAttribute("aria-label") || e.placeholder || e.title || e.closest(".ui.dropdown");
+                    return {
+                        scroll: document.documentElement.scrollWidth > window.innerWidth + 2,
+                        fields: [...root.querySelectorAll("input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select, textarea")].filter(e => vis(e) && !named(e)).map(e => e.id || e.name || e.className),
+                        buttons: [...root.querySelectorAll("button")].filter(b => vis(b) && b.innerText.trim() == "" && !b.title && !b.getAttribute("aria-label")).length,
+                    };
+                }, t);
+                if (r.scroll) problems.push(t + ": the page scrolls sideways");
+                if (r.fields.length) problems.push(t + ": fields without a name: " + r.fields.join(", "));
+                if (r.buttons) problems.push(t + ": " + r.buttons + " icon buttons without a name");
+            }
+        } finally {
+            await page.setViewportSize({ width: 1440, height: 1000 });
+        }
+        assert(problems.length == 0, problems.join("; "));
+    });
+
     await test("signing out returns to the sign-in page", async () => {
         await ev(() => logout());
         await page.waitForURL(/login/, { timeout: 10000 });

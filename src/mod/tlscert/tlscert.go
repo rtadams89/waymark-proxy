@@ -26,7 +26,6 @@ type CertCache struct {
 type HostSpecificTlsBehavior struct {
 	DisableSNI                       bool              // If SNI is disabled for this server name
 	DisableLegacyCertificateMatching bool              //If legacy certificate matching is disabled for this server name
-	EnableAutoHTTPS                  bool              //If auto HTTPS is enabled for this server name
 	PreferredCertificate             map[string]string //Preferred certificate for this server name, if empty, use the first matching certificate
 }
 
@@ -138,7 +137,6 @@ func GetDefaultHostSpecificTlsBehavior() *HostSpecificTlsBehavior {
 	return &HostSpecificTlsBehavior{
 		DisableSNI:                       false,
 		DisableLegacyCertificateMatching: false,
-		EnableAutoHTTPS:                  false,
 		PreferredCertificate:             map[string]string{}, // No preferred certificate, use the first matching certificate
 	}
 }
@@ -278,7 +276,6 @@ func (m *Manager) GetCertificateByHostname(hostname string) (string, string, err
 			m.CertMatchExists(hostname) {
 			//SNI scan match, find the first matching certificate
 			pubKey, priKey = m.GetCertByX509CNHostname(hostname)
-		} else if tlsBehavior.EnableAutoHTTPS {
 		} else {
 			//Fallback to the configured fallback certificate
 			if m.DefaultCertExists() {

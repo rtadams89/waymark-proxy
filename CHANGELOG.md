@@ -9,10 +9,23 @@ This file lists Waymark Proxy's changes.
 - **MAJOR** (2.0.0): changes that need action when upgrading.
 - The version lives in `src/version_custom.go` (`PRODUCT_VERSION`). Release tags are `v<version>` (`v1.0.0`); CI refuses a tag that doesn't match the version built into the binary.
 
+## 3.11.1
+
+**Fixes**
+- On a phone, wide tables (Status, ACLs, Firewall (WAF), High Availability and others) scroll on their own instead of making the whole page scroll sideways.
+- The remaining confirmations that used the old bar in the corner, which disappeared by itself after 15 seconds, use the Waymark dialog: changing the listening port after turning HTTPS on or off, getting a certificate after adding a proxy rule, and the Static Web Server port conflict.
+- Form labels name their fields for screen readers, and clicking a label focuses its field. Icon-only buttons (Firewall (WAF) paging, Health & Uptime refresh, show/hide) have names.
+- The HA VRRP password is hidden like the cluster key, with a show button.
+- The TLS Settings page said HTTPS is turned off on "Proxy > Listeners"; it is System > Listeners.
+
+**Changes**
+- The firewall page and its Status panel are titled **Firewall (WAF)**, like its menu entry.
+- The rule editor's greyed-out "Enable Auto HTTPS (WIP)" checkbox, which did nothing, is removed.
+
 ## 3.11.0
 
 **New**
-- **Certificates > TLS Settings** holds the TLS profile, its exceptions, refused handshakes and the certificate key type, which were under Proxy > Listeners > Advanced Settings.
+- **Certificates > TLS Settings** holds the TLS profile, its exceptions, refused handshakes and the certificate key type, which were under System > Listeners > Advanced Settings.
 - **Installed Certificates** has Source (ACME with its CA, uploaded, or self-signed by Waymark), Renewal and Used by columns, and expiry turns amber once a certificate is due for renewal. Clicking a certificate shows its host names, issuer, chain, key, serial, SHA-256 fingerprint, the host names it is served for and, for ACME certificates, the next renewal, the CA's renewal window and the last attempt with its error.
 - **Fallback certificate** can be chosen, or removed, in one place on Installed Certificates. Host names of proxy rules that no certificate covers are listed there.
 - **Adding a certificate** checks it first and shows its host names, issuer, expiry, key and problems before Save. PEM files (separate or one bundle with the key), pasted PEM text and PFX/PKCS#12 files with a password are accepted. The key must match the certificate, expired and CA certificates are refused, the chain is put in order, and a missing intermediate or a chain the system does not trust is pointed out. A stored certificate is replaced only when you say so. The intermediate certificate conversion tool is no longer needed and is removed.

@@ -281,16 +281,6 @@
             <p><i class="green check circle icon"></i> There are no messages</p>
         </div>
         
-        <div id="confirmBox" style="display:none;">
-            <div class="ui top attached progress">
-                <div class="bar" style="width: 100%; min-width: 0px;"></div>
-            </div>
-            <div class="confirmBoxBody">
-                <button class="ui red basic mini circular icon right floated button" style="margin-left: 0.4em;"><i class="ui times icon"></i></button>
-                <button class="ui green basic mini circular icon right floated button"><i class="ui check icon"></i></button>
-                <div class="questionToConfirm">Confirm Exit?</div>
-            </div>
-        </div>
 
         <br><br>
         <script>
@@ -499,53 +489,6 @@
                 $("#messageBox").finish().fadeIn("fast").delay(delayDuration).fadeOut("fast");
             }
 
-            function confirmBox(question_to_confirm, callback, delaytime=15) {
-                
-                var progressBar = $("#confirmBox .bar");
-                var questionElement = $("#confirmBox .questionToConfirm");
-                
-                //Just to make sure there are no animation runnings
-                progressBar.stop();
-
-                questionElement.text(question_to_confirm);
-
-                progressBar.css("width", "100%");
-                progressBar.animate({ width: "0%", easing: "linear" }, delaytime * 1000, function() {
-                    // Animation complete, invoke the callback with undefined
-                    callback(undefined);
-
-                    //Unset the event listener
-                    $("#confirmBox .ui.green.button").off("click");
-
-                    $("#confirmBox").hide();
-                });
-
-                // Bind click event to "Yes" button
-                $("#confirmBox .ui.green.button").on("click", function() {
-                    progressBar.stop();
-
-                    callback(true);
-
-                    $("#confirmBox").hide();
-
-                    //Unset the event listener
-                    $("#confirmBox .ui.green.button").off("click");
-                });
-
-                // Bind click event to "No" button
-                $("#confirmBox .ui.red.button").on("click", function() {
-                    progressBar.stop();
-
-                    callback(false);
-
-                    $("#confirmBox").hide();
-
-                     //Unset the event listener
-                    $("#confirmBox .ui.red.button").off("click");
-                });
-
-                $("#confirmBox").show().transition('jiggle');
-            }
 
             /*
                 Toggles for side wrapper

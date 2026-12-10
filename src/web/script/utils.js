@@ -441,3 +441,50 @@ function wmShowUnsavedDialog(callback){
     }, function(v){ callback(v === true); });
 }
 
+
+/*
+    Form labels: a label directly in a Semantic UI ".field" names the field's
+    first input, select or textarea (for screen readers and clicks), for
+    pages loaded now and later.
+*/
+let wmLabelSeq = 0;
+function wmLinkFieldLabels(root){
+    (root || document).querySelectorAll(".field > label:not([for])").forEach(function(label){
+        if (label.querySelector("input, select, textarea")){
+            return;
+        }
+        let control = label.parentElement.querySelector("input:not([type=hidden]):not([type=checkbox]):not([type=radio]), select, textarea");
+        if (!control || control.closest(".ui.checkbox") || control.labels && control.labels.length){
+            return;
+        }
+        if (!control.id){
+            control.id = "wmField" + (++wmLabelSeq);
+        }
+        label.htmlFor = control.id;
+    });
+}
+
+(function(){
+    let pending = false;
+    function run(){
+        pending = false;
+        wmLinkFieldLabels(document);
+    }
+    function schedule(){
+        if (!pending){
+            pending = true;
+            setTimeout(run, 200);
+        }
+    }
+    if (document.readyState == "loading"){
+        document.addEventListener("DOMContentLoaded", function(){
+            run();
+            new MutationObserver(schedule).observe(document.body, {childList: true, subtree: true});
+        });
+    }else{
+        run();
+        if (document.body){
+            new MutationObserver(schedule).observe(document.body, {childList: true, subtree: true});
+        }
+    }
+})();
