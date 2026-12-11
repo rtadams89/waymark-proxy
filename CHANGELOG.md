@@ -9,6 +9,11 @@ This file lists Waymark Proxy's changes.
 - **MAJOR** (2.0.0): changes that need action when upgrading.
 - The version lives in `src/version_custom.go` (`PRODUCT_VERSION`). Release tags are `v<version>` (`v1.0.0`); CI refuses a tag that doesn't match the version built into the binary.
 
+## 3.11.5
+
+**Security**
+- A client could make Waymark serve a certificate from outside the certificate folder. It did this by sending a server name (SNI) containing `/` or `..`, when files with that name ending in `.pem` and `.key` existed there. Certificate files are now matched by name only for server names that are plain file names.
+
 ## 3.11.4
 
 **Fixes**

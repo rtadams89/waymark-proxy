@@ -445,7 +445,7 @@ async function main() {
         await ev(k => $("#keyPasteInput").val(k).trigger("input"), good.key);
         await ev(() => checkCertificateUpload());
         await sleep(1200);
-        assert(new RegExp(host).test(await ev(() => $("#certPreview").text())), "the preview does not show the host name");
+        assert((await ev(() => $("#certPreview").text())).includes(host), "the preview does not show the host name");
         assert(/self-signed/.test(await ev(() => $("#certPreview").text())), "the preview does not warn about a self-signed certificate");
         assert(await ev(() => $("#certNameInput").val()) == host, "the name was not filled in");
         assert(!(await ev(() => $("#certSaveBtn").hasClass("disabled"))), "Save is not enabled after a good check");
@@ -455,7 +455,7 @@ async function main() {
         const saved = ov.certs.find(c => c.name == host);
         assert(saved && saved.source == "uploaded" && saved.keys.key == "ECDSA P-384", "the certificate was not saved: " + JSON.stringify(saved));
         assert(!(await ev(() => wmHasUnsavedChanges("#cert"))), "the page reports changes after Save");
-        assert(new RegExp(host).test(await ev(() => $("#certifiedDomainList").text())), "the list does not show the certificate");
+        assert((await ev(() => $("#certifiedDomainList").text())).includes(host), "the list does not show the certificate");
         await ev(n => openCertificateDetails(n), host);
         await sleep(800);
         assert(await ev(() => $("#certDetailDialog").is(":visible")), "the details did not open");

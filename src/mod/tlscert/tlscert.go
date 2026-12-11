@@ -266,7 +266,7 @@ func (m *Manager) GetCertificateByHostname(hostname string) (string, string, err
 		pubKey = filepath.Join(m.CertStore, preferredCertificate+".pem")
 		priKey = filepath.Join(m.CertStore, preferredCertificate+".key")
 	} else {
-		if !tlsBehavior.DisableLegacyCertificateMatching &&
+		if !tlsBehavior.DisableLegacyCertificateMatching && isCertFileName(hostname) &&
 			utils.FileExists(filepath.Join(m.CertStore, hostname+".pem")) &&
 			utils.FileExists(filepath.Join(m.CertStore, hostname+".key")) {
 			// Legacy matching by file name
@@ -293,6 +293,13 @@ func (m *Manager) DefaultCertExists() bool {
 		return false
 	}
 	return utils.FileExists(filepath.Join(m.CertStore, m.FallbackCert+".pem")) && utils.FileExists(filepath.Join(m.CertStore, m.FallbackCert+".key"))
+}
+
+// isCertFileName reports whether name can be used as a certificate file
+// name in the store as it is.
+func isCertFileName(name string) bool {
+	clean, err := sanitizeCertDomain(name)
+	return err == nil && clean == name
 }
 
 func sanitizeCertDomain(domain string) (string, error) {
